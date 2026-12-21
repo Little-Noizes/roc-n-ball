@@ -4,7 +4,10 @@
 
 [resource]
 script = ExtResource("1_tuning")
-ground_y = 212.0
+ground_y = 194.0
+court_depth = 40.0
+court_perspective = 0.12
+net_skew = 8.0
 net_x = 160.0
 net_height = 60.0
 court_left = 32.0

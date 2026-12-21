@@ -5,7 +5,13 @@ extends Resource
 ## Screen space is 320 x 240; the sand line where feet stand is ground_y.
 
 @export_group("Court")
-@export var ground_y: float = 212.0
+## Screen row of the line the players stand on (the middle of the court's depth).
+@export var ground_y: float = 194.0
+## Drawing only (gameplay stays on one line): half the court's depth on screen, how much wider the
+## near side looks than the far side, and how far the net leans to show it in perspective.
+@export var court_depth: float = 40.0
+@export var court_perspective: float = 0.12
+@export var net_skew: float = 8.0
 @export var net_x: float = 160.0
 @export var net_height: float = 60.0
 @export var court_left: float = 32.0

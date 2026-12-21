@@ -32,6 +32,8 @@ var banner_color := Color.WHITE
 var banner_time := 0.0
 var land_mark_x := -1.0
 var land_mark_in := true
+## Ball colour. Per stage once stages exist (Phase 3): El Masnou uses a pink ball.
+var ball_color := Color("fbf6e6")
 
 
 func _ready() -> void:
@@ -107,10 +109,11 @@ func _draw() -> void:
 	for p in sim.players:
 		_draw_shadow(p.x, p.h, 14.0)
 	_draw_shadow(sim.ball.pos.x, sim.ball.pos.y - t.ball_radius, 9.0)
-	_draw_net()
+	_draw_net_half(false)     # far half of the net, behind the players
 	for p in sim.players:
 		_draw_player(p)
 	_draw_ball()
+	_draw_net_half(true)      # near half, in front
 	_draw_hud()
 
 
@@ -122,47 +125,62 @@ func _sy(h: float) -> float:
 	return floorf(t.ground_y - h)
 
 
+## Placeholder scenery, laid out as the Phase 4 art will be: sky to y 67, horizon at 88,
+## sea to 109, upper beach to 131, then the sand and court.
+const HORIZON := 88.0
+const SAND_TOP := 110.0
+
+
 func _draw_background() -> void:
 	var y := 20
-	var band_h := [10, 12, 14, 16, 18, 20]
-	for i in SKY.size():
-		_r(0, y, 320, band_h[i], SKY[i])
+	var band_h := [7, 8, 9, 10, 11, 12, 11]
+	for i in band_h.size():
+		_r(0, y, 320, band_h[i], SKY[mini(i, SKY.size() - 1)])
 		y += band_h[i]
 	# Placeholder skyline: a low hill and a few towers on the horizon.
-	var horizon := 116.0
-	_r(0, horizon - 10, 320, 10, Color("8f9ccf"))
-	var towers := [[18, 20, 8], [40, 14, 10], [96, 26, 6], [104, 18, 9], [214, 22, 10], [236, 34, 7], [268, 16, 12]]
+	_r(0, HORIZON - 8, 320, 8, Color("8f9ccf"))
+	var towers := [[18, 16, 8], [40, 11, 10], [96, 20, 6], [104, 14, 9], [214, 17, 10], [236, 26, 7], [268, 12, 12]]
 	for tw in towers:
-		_r(tw[0], horizon - tw[1], tw[2], tw[1], Color("7d89c0"))
-	_r(0, horizon, 320, 10, SEA[0])
-	_r(0, horizon + 10, 320, 10, SEA[1])
-	_r(0, horizon + 20, 320, 10, SEA[2])
+		_r(tw[0], HORIZON - tw[1], tw[2], tw[1], Color("7d89c0"))
+	_r(0, HORIZON, 320, 7, SEA[0])
+	_r(0, HORIZON + 7, 320, 7, SEA[1])
+	_r(0, HORIZON + 14, 320, 8, SEA[2])
 	var shift := int(anim_time * 6.0) % 16
 	for row in 3:
 		for k in 22:
 			var wx := (k * 16 + shift + row * 7) % 336 - 8
-			_r(wx, horizon + 3 + row * 10, 5, 1, Color(1, 1, 1, 0.35))
-	_r(0, horizon + 30, 320, 2, SAND_LIGHT)
-	_r(0, horizon + 32, 320, 240 - horizon - 32, SAND)
+			_r(wx, HORIZON + 2 + row * 7, 5, 1, Color(1, 1, 1, 0.35))
+	_r(0, SAND_TOP, 320, 2, Color(1, 1, 1, 0.6))
+	_r(0, SAND_TOP + 2, 320, 20, SAND_LIGHT)
+	_r(0, SAND_TOP + 22, 320, 240 - SAND_TOP - 22, SAND)
 	# Sand texture: fixed dither so it doesn't shimmer.
-	for i in 140:
+	for i in 180:
 		var sx := (i * 73) % 320
-		var syy := 150 + (i * 37) % 90
+		var syy := int(SAND_TOP) + 4 + (i * 37) % int(236 - SAND_TOP)
 		_r(sx, syy, 1, 1, SAND_DARK)
 
 
+## Court drawing in perspective. depth runs from -1 (far side) through 0 (the line the players
+## stand on) to +1 (near side). Gameplay only uses depth 0.
+func _cx(x: float, depth: float) -> float:
+	return t.net_x + (x - t.net_x) * (1.0 + t.court_perspective * depth) - t.net_skew * depth
+
+
+func _gy(depth: float) -> float:
+	return t.ground_y + t.court_depth * depth
+
+
 func _draw_court() -> void:
-	var far_y := t.ground_y - 14.0
-	var near_y := t.ground_y + 16.0
-	var slope := 16.0 / 30.0
-	var fl := t.court_left + 14.0 * slope
-	var nl := t.court_left - 16.0 * slope
-	var fr := t.court_right - 14.0 * slope
-	var nr := t.court_right + 16.0 * slope
-	draw_line(Vector2(fl, far_y), Vector2(fr, far_y), LINE)
-	draw_line(Vector2(nl, near_y), Vector2(nr, near_y), LINE)
-	draw_line(Vector2(fl, far_y), Vector2(nl, near_y), LINE)
-	draw_line(Vector2(fr, far_y), Vector2(nr, near_y), LINE)
+	var far_y := _gy(-1.0)
+	var near_y := _gy(1.0)
+	var fl := Vector2(_cx(t.court_left, -1.0), far_y)
+	var fr := Vector2(_cx(t.court_right, -1.0), far_y)
+	var nl := Vector2(_cx(t.court_left, 1.0), near_y)
+	var nr := Vector2(_cx(t.court_right, 1.0), near_y)
+	draw_line(fl, fr, LINE)
+	draw_line(nl, nr, LINE)
+	draw_line(fl, nl, LINE)
+	draw_line(fr, nr, LINE)
 	if land_mark_x >= 0.0:
 		var c := Color("ff3b30") if not land_mark_in else Color("30d158")
 		var mx := floorf(land_mark_x)
@@ -181,26 +199,43 @@ func _draw_shadow(x: float, h: float, width: float) -> void:
 	_r(x0 + 2, t.ground_y + 1, w - 4, 1, c)
 
 
-func _draw_net() -> void:
-	var nx := t.net_x
-	var top := _sy(t.net_height)
-	_r(nx - 1, top - 4, 2, t.ground_y + 12 - (top - 4), Color("c8c8d0"))    # post
-	for yy in range(int(top) + 2, int(t.ground_y) - 2):
-		for xx in range(-2, 2):
-			if (xx + yy) % 2 == 0:
-				_r(nx + xx, yy, 1, 1, Color(0.1, 0.1, 0.15, 0.7))
-	_r(nx - 3, top, 6, 2, Color.WHITE)                                         # tape
-	_r(nx - 2, t.ground_y + 10, 4, 3, Color("8a8a96"))
+## One half of the net, from the players' line to the far post (behind) or the near post (in front).
+## The net is solid down to the sand, as in the physics.
+func _draw_net_half(front: bool) -> void:
+	var d0 := 0.0 if front else -1.0
+	var d1 := 1.0 if front else 0.0
+	var a := Vector2(_cx(t.net_x, d0), _gy(d0))
+	var b := Vector2(_cx(t.net_x, d1), _gy(d1))
+	var up := Vector2(0, -t.net_height)
+	var mesh := Color(0.1, 0.1, 0.16, 0.5)
+	draw_colored_polygon(PackedVector2Array([a + up, b + up, b, a]), Color(0.08, 0.08, 0.14, 0.2))
+	# Mesh: rows along the net's length every 5 px of height, strings across it every 5 px of depth.
+	var h := 5.0
+	while h < t.net_height:
+		_px_line(a + Vector2(0, -h), b + Vector2(0, -h), mesh, 1)
+		h += 5.0
+	var steps := int(t.court_depth / 5.0)
+	for i in range(1, steps):
+		var p := a.lerp(b, float(i) / steps)
+		_r(p.x, p.y - t.net_height, 1, t.net_height, mesh)
+	_px_line(a + up, b + up, Color.WHITE, 2)                     # tape
+	var post := b if front else a
+	var w := 3.0 if front else 2.0
+	_r(post.x - floorf(w / 2.0), post.y - t.net_height - 4.0, w, t.net_height + 6.0, Color("c8c8d0") if front else Color("9a9aa8"))
 
 
 func _draw_ball() -> void:
 	var b := sim.ball
 	var cx := floorf(b.pos.x)
 	var cy := _sy(b.pos.y)
+	# 1 px dark outline so the ball reads against clouds and pale buildings.
+	var ring := [4, 2, 1, 1, 0, 0, 0, 0, 1, 1, 2, 4]   # left inset of each row of a 12 px disc
+	for i in ring.size():
+		_r(cx - 6 + ring[i], cy - 6 + i, 12 - 2 * ring[i], 1, INK)
 	var rows := [3, 1, 1, 0, 0, 0, 0, 1, 1, 3]   # left inset of each row of a 10 px disc
 	for i in rows.size():
-		_r(cx - 5 + rows[i], cy - 5 + i, 10 - 2 * rows[i], 1, Color("fbf6e6"))
-	_r(cx - 5 + 3, cy - 5, 4, 1, Color("c9c0a8"))
+		_r(cx - 5 + rows[i], cy - 5 + i, 10 - 2 * rows[i], 1, ball_color)
+	_r(cx - 5 + 3, cy - 5, 4, 1, ball_color.darkened(0.2))
 	var d := Vector2(cos(b.angle), sin(b.angle))
 	for s in range(-4, 5):
 		var p := Vector2(cx, cy) + d * s
@@ -331,7 +366,7 @@ func _draw_hud() -> void:
 	_r(bx + 1, 9, 2, 2, Color("2858c8"))
 
 	_text(Vector2(316, 32), Txt.get_text("prototype"), Color(1, 1, 1, 0.55), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(160, 239), Txt.get_text("location_barceloneta"), Color("6b4a22"), 12, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(4, 32), Txt.get_text("location_barceloneta"), Color(1, 1, 1, 0.8))
 
 	if sim.state == MatchSim.State.SERVE:
 		_text(Vector2(160, 46), Txt.get_text("serve", {"name": sim.server.profile.display_name}), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
