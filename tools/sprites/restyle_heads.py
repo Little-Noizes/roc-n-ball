@@ -81,6 +81,22 @@ SIDE = {
   ".......sss.....",
   ".......sss.....",
  ], 11, 7),
+ 'long': parse([
+  "......hHHHHh...",
+  "....hHHHHHHHh..",
+  "...dhHhHHHHHHh.",
+  "..dhHhHhHHHHHh.",
+  "..dhHhHhHhhhSS.",
+  "..dhHhHhhSSSSSS",
+  "..dhHhHhSSSESSS",
+  "..dhHhHhsSSSSSS",
+  "..dhHhHhssSSSm.",
+  "..dhHhHhsSSSs..",
+  "..dhHhHhssSs...",
+  "..dhHhHsss.....",
+  "..dhHhHsss.....",
+  "...dhhdsss.....",
+ ], 11, 6),
 }
 # ---- front view; anchor = left eye ----
 FRONT = {
@@ -127,6 +143,21 @@ FRONT = {
   "....ssss....",
   "....ssss....",
  ], 3, 6),
+ 'long': parse([
+  "...hHHHHh...",
+  "..hHHhHHHh..",
+  ".dhHHhHHHhd.",
+  ".dhhhhhhhhd.",
+  "dhhSSSSSShhd",
+  "dhSESSSSEShd",
+  "dhsSSSSSSshd",
+  "dhsSSSSSSshd",
+  "dhssSmmSsshd",
+  "dh.ssSSss.hd",
+  "dh..ssss..hd",
+  "dh..ssss..hd",
+  ".d........d.",
+ ], 3, 5),
 }
 
 # per frame: view, anchor (eye), keep boxes [x0,y0,x1,y1] for arm pixels inside the mane (inclusive)
