@@ -2,3 +2,4 @@
 build/
 *.import.tmp
 /android/
+__pycache__/

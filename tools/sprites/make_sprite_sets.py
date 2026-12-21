@@ -5,7 +5,7 @@ Each set is one JSON file in data/sprites/: the label names, then per frame its 
 and its label map (one byte per pixel, 255 = transparent) in base64. The game paints the labels
 with each character's colours at load time (scripts/view/sprite_painter.gd).
 
-Sets: roc (Castro's sheet as cut), nil (short hair), rival_buzz (near-bald), rival_ginger (medium),
+Sets: roc (Castro's sheet as cut), teo (short hair), rival_buzz (near-bald), rival_ginger (medium),
 and the two rivals with sunglasses for Melbourne.
 
 Usage: python3 tools/sprites/make_sprite_sets.py [CUT_DIR] [OUT_DIR]
@@ -18,7 +18,7 @@ from restyle_heads import restyle, FRAMES
 
 CUT = sys.argv[1] if len(sys.argv) > 1 else 'assets/reference/characters/cut1'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'data/sprites'
-SETS = {'roc': (None, False), 'nil': ('short', False), 'rival_buzz': ('buzz', False),
+SETS = {'roc': (None, False), 'teo': ('short', False), 'rival_buzz': ('buzz', False),
         'rival_ginger': ('medium', False), 'rival_buzz_shades': ('buzz', True),
         'rival_ginger_shades': ('medium', True)}
 

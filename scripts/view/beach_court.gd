@@ -8,7 +8,7 @@ const TUNING: Tuning = preload("res://data/tuning.tres")
 const FONT: Font = preload("res://assets/fonts/roc_font.fnt")
 const PROFILE_PATHS := [
 	"res://data/characters/roc.tres",
-	"res://data/characters/nil.tres",
+	"res://data/characters/teo.tres",
 	"res://data/characters/rival_1.tres",
 	"res://data/characters/rival_2.tres",
 ]

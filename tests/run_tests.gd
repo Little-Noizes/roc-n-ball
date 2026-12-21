@@ -4,7 +4,7 @@ extends SceneTree
 ## Exit code 0 when everything passes. Prints a short report with the AI match statistics.
 
 const DT := 1.0 / 60.0
-const PROFILE_IDS := ["roc", "nil", "rival_1", "rival_2"]
+const PROFILE_IDS := ["roc", "teo", "rival_1", "rival_2"]
 const AI_MATCHES := 24
 
 var t: Tuning
@@ -638,7 +638,7 @@ func test_stages_and_sprites() -> void:
 		check(prof.hair_ramp.size() == 4 and prof.skin_ramp.size() == 4 and prof.kit_ramp.size() == 3
 			and prof.trim_ramp.size() == 2, "%s has colour ramps" % prof.id)
 		for set_name in [prof.sprite_set, prof.sprite_set + "_shades"]:
-			if set_name == "roc_shades" or set_name == "nil_shades":
+			if set_name == "roc_shades" or set_name == "teo_shades":
 				continue
 			var frames := SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
 				"kit": prof.kit_ramp, "trim": prof.trim_ramp})
@@ -651,7 +651,7 @@ func test_stages_and_sprites() -> void:
 				var height: int = frames["idle"]["ay"] + 1
 				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
 	# Every pixel label in every set is a known colour slot.
-	for set_name in ["roc", "nil", "rival_buzz", "rival_ginger", "rival_buzz_shades", "rival_ginger_shades"]:
+	for set_name in ["roc", "teo", "rival_buzz", "rival_ginger", "rival_buzz_shades", "rival_ginger_shades"]:
 		var s := SpritePainter.load_set(set_name)
 		var n: int = s["labels"].size()
 		var bad := 0

@@ -26,7 +26,7 @@ Developer flags (after `--` on the command line): `--demo` lets the AI play Roc 
 ## Art pipeline (prototype)
 
 - `tools/sprites/cut_sheet.py` cuts Castro's Roc sheet (`assets/reference/characters/`) into label maps at game scale (48 px tall).
-- `tools/sprites/restyle_heads.py` swaps Roc's hair for other hairstyles (Nil short, rival 1 near-bald, rival 2 medium); `make_sprite_sets.py` writes the sets to `data/sprites/`.
+- `tools/sprites/restyle_heads.py` swaps Roc's hair for other hairstyles (Teo short, rival 1 near-bald, rival 2 medium); `make_sprite_sets.py` writes the sets to `data/sprites/`.
 - The game paints the sets with each character's colours at load (`scripts/view/sprite_painter.gd`), so opponents change kit with the stage.
 - Stages live in `data/stages/` (background, location name, ball colour, surface, opponent kit).
 
