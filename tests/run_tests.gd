@@ -1,0 +1,610 @@
+extends SceneTree
+## Headless test suite for ROC N' BALL.
+## Run:  godot --headless --path . --script res://tests/run_tests.gd
+## Exit code 0 when everything passes. Prints a short report with the AI match statistics.
+
+const DT := 1.0 / 60.0
+const PROFILE_IDS := ["roc", "parella", "barceloneta_1", "barceloneta_2"]
+const AI_MATCHES := 24
+
+var t: Tuning
+var profiles: Array = []
+var passed := 0
+var failed := 0
+var report: Array[String] = []
+
+
+func _initialize() -> void:
+	t = load("res://data/tuning.tres")
+	for id in PROFILE_IDS:
+		profiles.append(load("res://data/characters/%s.tres" % id))
+	var tests := [
+		"test_assets_load",
+		"test_solver_hits_target",
+		"test_solver_apex",
+		"test_net_blocks_ball",
+		"test_fast_ball_no_tunnel",
+		"test_ball_clears_net",
+		"test_tape_never_traps_ball",
+		"test_landing_in_and_out",
+		"test_line_ball_is_in",
+		"test_rally_winner_serves_and_rotation",
+		"test_win_by_two",
+		"test_player_movement_and_jump",
+		"test_players_cannot_cross_net",
+		"test_contact_quality_and_window",
+		"test_human_safe_serve_to_point",
+		"test_human_power_serve",
+		"test_human_bump_returns_ball",
+		"test_human_attack_loop",
+		"test_ai_matches",
+		"test_catalan_text_renders",
+	]
+	for name in tests:
+		var before := failed
+		call(name)
+		print(("PASS  " if failed == before else "FAIL  ") + name)
+	print("")
+	for line in report:
+		print(line)
+	print("\n%d checks passed, %d failed" % [passed, failed])
+	quit(1 if failed > 0 else 0)
+
+
+func check(cond: bool, msg: String) -> void:
+	if cond:
+		passed += 1
+	else:
+		failed += 1
+		print("      FAILED: " + msg)
+
+
+func new_sim(human: bool, seed_value: int) -> MatchSim:
+	return MatchSim.new(t, profiles, human, seed_value)
+
+
+# ------------------------------------------------------------------ assets
+
+func test_assets_load() -> void:
+	check(t != null and t.net_height > 0.0, "tuning.tres loads")
+	for p in profiles:
+		check(p is CharacterProfile and p.display_name != "", "character profile loads")
+	var font = load("res://assets/fonts/roc_font.fnt")
+	check(font is FontFile, "pixel font loads")
+	var scene = load("res://scenes/beach_court.tscn")
+	check(scene is PackedScene, "match scene loads")
+	if scene is PackedScene:
+		var inst: Node = scene.instantiate()
+		check(inst != null, "match scene instantiates")
+		inst.free()
+
+
+# ------------------------------------------------------------------ ball physics
+
+func test_solver_hits_target() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 11
+	var worst := 0.0
+	for i in 200:
+		var p0 := Vector2(rng.randf_range(10, 140), rng.randf_range(10, 90))
+		var p1 := Vector2(rng.randf_range(10, 140), rng.randf_range(6, 90))
+		var ticks := rng.randi_range(30, 120)
+		var b := BallBody.new(t)
+		b.pos = p0
+		b.vel = BallBody.velocity_for_time(t, p0, p1, ticks * DT)
+		var ok := true
+		for k in ticks:
+			var ev := b.step(DT)
+			if ev != 0:
+				ok = false    # hit sand or net on the way: skip this sample
+				break
+		if ok:
+			worst = maxf(worst, b.pos.distance_to(p1))
+	check(worst < 0.5, "impulse solver lands within 0.5 px of the target (worst %.3f)" % worst)
+
+
+func test_solver_apex() -> void:
+	var worst := 0.0
+	for apex in [80.0, 110.0, 140.0]:
+		var p0 := Vector2(40, 30)
+		var p1 := Vector2(130, 40)
+		var b := BallBody.new(t)
+		b.pos = p0
+		b.vel = BallBody.velocity_for_apex(t, p0, p1, apex)
+		var top := 0.0
+		for k in 400:
+			b.step(DT)
+			top = maxf(top, b.pos.y)
+			if b.vel.y < 0.0 and b.pos.y < 40.0:
+				break
+		worst = maxf(worst, absf(top - apex))
+	check(worst < 1.0, "apex solver reaches the requested height within 1 px (worst %.2f)" % worst)
+	# Awkward aims: target above the contact, apex squeezed below the target, long distances.
+	var fastest := 0.0
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 5
+	var falling_onto_target := true
+	for i in 300:
+		# The range of aims the game makes: on screen, apex at least 20 px above both ends.
+		var p0 := Vector2(rng.randf_range(20, 300), rng.randf_range(4, 90))
+		var p1 := Vector2(rng.randf_range(20, 300), rng.randf_range(4, 100))
+		var apex := maxf(p0.y, p1.y) + rng.randf_range(20, 120)
+		var ft := BallBody.time_for_apex(t, p0, p1, apex)
+		var v := BallBody.velocity_for_time(t, p0, p1, ft)
+		fastest = maxf(fastest, v.length())
+		if BallBody.apex_time(t, v) > ft + 0.01:
+			falling_onto_target = false
+	check(fastest < t.max_ball_speed, "apex solver stays under the speed limit for game aims (fastest %.0f px/s)" % fastest)
+	check(falling_onto_target, "apex solver always brings the ball down onto its target")
+
+
+func test_net_blocks_ball() -> void:
+	var b := BallBody.new(t)
+	b.pos = Vector2(120, 30)
+	b.vel = Vector2(200, 40)
+	var hit := false
+	for k in 300:
+		var ev := b.step(DT)
+		hit = hit or (ev & BallBody.EV_NET) != 0
+		if b.pos.x > t.net_x:
+			check(false, "ball below the tape stays on its side of the net")
+		if b.resting:
+			break
+	check(hit, "ball fired into the mesh registers a net hit")
+	check(b.pos.x < t.net_x, "ball fired into the mesh ends on the hitter's side")
+
+
+func test_fast_ball_no_tunnel() -> void:
+	for speed in [400.0, 800.0, 1500.0]:
+		var b := BallBody.new(t)
+		b.pos = Vector2(100, 35)
+		b.vel = Vector2(speed, 0)
+		var crossed := false
+		for k in 120:
+			b.step(DT)
+			if b.pos.x > t.net_x:
+				crossed = true
+		check(not crossed, "ball at %d px/s does not tunnel through the net" % speed)
+
+
+func test_ball_clears_net() -> void:
+	var p0 := Vector2(100, 50)
+	var p1 := Vector2(230, t.ball_radius)
+	var b := BallBody.new(t)
+	b.pos = p0
+	b.vel = BallBody.velocity_for_apex(t, p0, p1, 120.0)
+	for k in 600:
+		if b.step(DT) & BallBody.EV_GROUND:
+			break
+	check(absf(b.pos.x - p1.x) < 2.0, "high ball sails over the net and lands on target (x=%.1f)" % b.pos.x)
+
+
+func test_tape_never_traps_ball() -> void:
+	# Drop balls onto and around the tape; every one must reach the sand within a few seconds.
+	for dx in [-3.0, -1.0, 0.0, 0.5, 2.0, 4.0]:
+		var b := BallBody.new(t)
+		b.pos = Vector2(t.net_x + dx, t.net_height + 40.0)
+		b.vel = Vector2.ZERO
+		var landed := false
+		for k in 600:
+			if b.step(DT) & BallBody.EV_GROUND:
+				landed = true
+				break
+		check(landed, "ball dropped on the tape (dx=%.1f) falls to the sand" % dx)
+
+
+# ------------------------------------------------------------------ rules
+
+func test_landing_in_and_out() -> void:
+	var r := VolleyballRules.new(t, 0)
+	var p_left := PlayerBody.new(t, profiles[0], 0, 0)
+	var p_right := PlayerBody.new(t, profiles[2], 1, 0)
+	r.start_rally()
+	r.on_serve(p_left)
+	r.on_ball_landed(220.0)        # in, right side
+	check(r.score == [1, 0], "ball in on the right: point to the left team")
+	r.start_rally()
+	r.on_serve(p_left)
+	r.on_touch(p_right)
+	r.on_ball_landed(100.0)        # right team's shot lands in on the left
+	check(r.score == [1, 1], "ball in on the left: point to the right team")
+	r.start_rally()
+	r.on_serve(p_right)
+	r.on_ball_landed(2.0)          # right team's serve lands out
+	check(r.score == [2, 1], "ball out after the right team touched it: point to the left team")
+	r.start_rally()
+	r.on_serve(p_left)
+	r.on_touch(p_right)
+	r.on_touch(p_right)
+	r.on_ball_landed(310.0)        # right team plays it out on its own side
+	check(r.score == [3, 1], "right team plays it out on its own side: point to the left team")
+	r.start_rally()
+	r.on_serve(p_left)
+	r.on_ball_landed(t.net_x - 10.0)   # serve into the net, drops on the server's side
+	check(r.score == [3, 2], "serve into the net that drops on the server's side: point to the receivers")
+
+
+func test_line_ball_is_in() -> void:
+	var r := VolleyballRules.new(t, 0)
+	check(r.is_in(t.court_left), "ball centre on the left line is in")
+	check(r.is_in(t.court_right + t.ball_radius - 0.1), "ball touching the right line is in")
+	check(not r.is_in(t.court_left - t.ball_radius - 0.5), "ball clear of the left line is out")
+	check(not r.is_in(t.court_right + t.ball_radius + 0.5), "ball clear of the right line is out")
+
+
+func test_rally_winner_serves_and_rotation() -> void:
+	var r := VolleyballRules.new(t, 0)
+	check(r.serving_team == 0 and r.current_server_slot() == 0, "Roc's team serves first, Roc serves")
+	r.start_rally(); r.award(0, "in")
+	check(r.serving_team == 0 and r.current_server_slot() == 0, "serving team wins: same server again")
+	r.start_rally(); r.award(1, "in")
+	check(r.serving_team == 1 and r.current_server_slot() == 0, "side-out: other team serves, its first player")
+	r.start_rally(); r.award(1, "in")
+	check(r.serving_team == 1 and r.current_server_slot() == 0, "team keeps serving with the same player")
+	r.start_rally(); r.award(0, "in")
+	check(r.serving_team == 0 and r.current_server_slot() == 1, "Roc's team wins back the serve: the teammate serves")
+	r.start_rally(); r.award(1, "in")
+	check(r.serving_team == 1 and r.current_server_slot() == 1, "right team wins back the serve: its second player serves")
+	r.start_rally(); r.award(0, "in")
+	check(r.serving_team == 0 and r.current_server_slot() == 0, "rotation comes back round to Roc")
+
+
+func test_win_by_two() -> void:
+	var r := VolleyballRules.new(t, 0)
+	var cases := [[[11, 9], 0], [[11, 10], -1], [[12, 10], 0], [[10, 12], 1], [[15, 14], -1], [[21, 23], 1], [[11, 0], 0], [[10, 8], -1]]
+	for c in cases:
+		r.score = [c[0][0], c[0][1]]
+		check(r.match_winner() == c[1], "score %s gives winner %d" % [str(c[0]), c[1]])
+
+
+# ------------------------------------------------------------------ players
+
+func test_player_movement_and_jump() -> void:
+	var p := PlayerBody.new(t, profiles[0], 0, 0)
+	p.place(60.0)
+	for k in 60:
+		p.in_move = 1
+		p.step(DT)
+	check(absf(p.vx - t.run_speed) < 0.01, "player reaches run speed")
+	check(p.x > 100.0, "player runs right")
+	for k in 30:
+		p.step(DT)
+	check(absf(p.vx) < 0.01, "player stops when the key is released")
+	p.in_jump = true
+	p.step(DT)
+	var top := 0.0
+	var air_ticks := 0
+	for k in 120:
+		p.step(DT)
+		top = maxf(top, p.h)
+		if p.on_ground:
+			break
+		air_ticks += 1
+	var expected := t.jump_speed * t.jump_speed / (2.0 * t.player_gravity)
+	check(absf(top - expected) < 3.0, "jump height %.1f is close to %.1f" % [top, expected])
+	check(p.on_ground and p.h == 0.0, "player lands")
+	check(air_ticks > 20 and air_ticks < 45, "air time %d ticks is reasonable" % air_ticks)
+
+
+func test_players_cannot_cross_net() -> void:
+	var a := PlayerBody.new(t, profiles[0], 0, 0)
+	var b := PlayerBody.new(t, profiles[2], 1, 0)
+	a.place(150.0)
+	b.place(170.0)
+	for k in 120:
+		a.in_move = 1
+		b.in_move = -1
+		a.step(DT)
+		b.step(DT)
+	check(a.x < t.net_x, "left player stops at the net (x=%.1f)" % a.x)
+	check(b.x > t.net_x, "right player stops at the net (x=%.1f)" % b.x)
+	for k in 200:
+		a.in_move = -1
+		b.in_move = 1
+		a.step(DT)
+		b.step(DT)
+	check(a.x >= t.world_left and b.x <= t.world_right, "players stay on screen")
+
+
+func test_contact_quality_and_window() -> void:
+	var p := PlayerBody.new(t, profiles[0], 0, 0)
+	p.place(80.0)
+	var sweet := p.sweet_spot(PlayerBody.Swing.Z)
+	check(p.contact_quality(sweet, PlayerBody.Swing.Z).x > 0.99, "ball on the sweet spot gives a perfect contact")
+	var off := p.contact_quality(sweet + Vector2(10, 0), PlayerBody.Swing.Z)
+	check(off.x < 0.5 and off.y > 0.0, "ball too far in front gives a worse contact, flagged as in front")
+	var late := p.contact_quality(sweet + Vector2(0, -12), PlayerBody.Swing.Z)
+	check(late.z < 0.0, "ball below the sweet spot is flagged as late")
+	# A poor contact sends the ball off target; a perfect one doesn't.
+	var sim := new_sim(true, 3)
+	var e_good := sim.contact_error(Vector3(1.0, 0.0, 0.0))
+	var e_bad := sim.contact_error(Vector3(0.2, -0.8, 0.5))
+	check(absf(e_good.x) < 0.001, "perfect contact has no target error")
+	check(e_bad.x > 10.0, "early contact behind the body goes long (%.1f px)" % e_bad.x)
+
+
+# ------------------------------------------------------------------ flow with Roc as the human
+
+func _run_until_point(sim: MatchSim, max_ticks: int, roc_script: Callable = Callable()) -> bool:
+	for k in max_ticks:
+		if roc_script.is_valid():
+			roc_script.call(sim, k)
+		var before := sim.rules.score.duplicate()
+		sim.step()
+		if sim.rules.score != before:
+			return true
+	return false
+
+
+func test_human_safe_serve_to_point() -> void:
+	var sim := new_sim(true, 5)
+	check(sim.state == MatchSim.State.SERVE and sim.server == sim.players[0], "match opens with Roc to serve")
+	for k in 120:
+		sim.step()
+	check(sim.state == MatchSim.State.SERVE, "the game waits for Roc to serve")
+	sim.players[0].in_z = true
+	sim.step()
+	check(sim.state == MatchSim.State.RALLY, "Z serves")
+	var crossed := false
+	var scored := false
+	for k in 60 * 30:
+		var before := sim.rules.score.duplicate()
+		sim.step()
+		if sim.ball.pos.x > t.net_x:
+			crossed = true
+		if sim.rules.score != before:
+			scored = true
+			break
+	check(crossed, "the safe serve crosses the net")
+	check(scored, "a rally that starts with Roc's serve ends in a point")
+
+
+func test_human_power_serve() -> void:
+	var in_count := 0
+	var net_or_out := 0
+	for s in 40:
+		var sim := new_sim(true, 100 + s)
+		sim.step()
+		sim.players[0].in_x = true
+		sim.step()
+		# Watch only the serve itself: where it first lands or whether the receivers touch it.
+		var st := {"touched": false}     # lambdas copy captured locals, so use a dictionary
+		sim.contact_made.connect(func(p, _shot, _q): if p.team == 1: st.touched = true)
+		for k in 400:
+			sim.step()
+			if st.touched or sim.state != MatchSim.State.RALLY:
+				break
+		if st.touched or (sim.rules.score[0] == 1 and sim.rules.is_in(sim.land_x)):
+			in_count += 1
+		else:
+			net_or_out += 1
+	check(in_count >= 24, "most power serves go in (%d of 40)" % in_count)
+	check(net_or_out >= 1, "power serves are risky: some fail (%d of 40)" % net_or_out)
+	report.append("Power serve: %d of 40 in, %d net or out" % [in_count, net_or_out])
+
+
+## Roc stands still, waits for the opponents' serve and bumps it when it reaches him.
+func test_human_bump_returns_ball() -> void:
+	var touched := 0
+	var trials := 0
+	for s in 20:
+		var sim := new_sim(true, 300 + s)
+		sim.rules.award(1, "in")       # give the serve to the opponents
+		sim.setup_point()
+		var roc := sim.players[0]
+		var st := {"got": false}
+		sim.contact_made.connect(func(p, shot, _q): if p == roc and shot == "pass": st.got = true)
+		var script := func(m: MatchSim, _k: int) -> void:
+			if m.state != MatchSim.State.RALLY or m.rules.possession_team == 0:
+				return
+			# Move under the predicted ball like a player watching the shadow, then press Z.
+			var i := m.path.size() - 1
+			for j in range(m.path_now(), m.path.size()):
+				if m.path[j].x < t.net_x and m.path[j].y <= t.sweet_height_z:
+					i = j
+					break
+			var want := m.path[i].x - t.sweet_forward_z
+			roc.in_move = int(signf(want - roc.x)) if absf(want - roc.x) > 2.0 else 0
+			if roc.ball_in_reach(m.ball.pos) and m.ball.pos.y - roc.h <= t.sweet_height_z + 10.0:
+				roc.in_z = true
+		_run_until_point(sim, 60 * 20, script)
+		trials += 1
+		if st.got:
+			touched += 1
+	check(touched >= 16, "a scripted Roc can receive serves with Z (%d of %d)" % [touched, trials])
+
+
+## The core loop for the player: Roc passes the serve, the AI teammate sets, Roc jumps and smashes.
+## Roc is driven by a script that does what a competent player would: watch the ball, get under it,
+## press Z for the pass, then run in, jump and press X.
+func test_human_attack_loop() -> void:
+	var sets_for_roc := 0
+	var smashes := 0
+	var smashes_over := 0
+	var trials := 30
+	for s in trials:
+		var sim := new_sim(true, 500 + s)
+		sim.rules.award(1, "in")
+		sim.setup_point()
+		var roc := sim.players[0]
+		var st := {"set_for_roc": false, "smashed": false, "jumped": false, "crossed": false}
+		sim.contact_made.connect(func(p, shot, _q):
+			if p == sim.players[1] and shot == "set":
+				st.set_for_roc = true
+			if p == roc and shot == "smash":
+				st.smashed = true
+			if st.smashed and p.team == 1:
+				st.crossed = true
+		)
+		sim.ball_event.connect(func(kind):
+			if kind == "sand" and st.smashed and sim.ball.pos.x > t.net_x:
+				st.crossed = true
+		)
+		var jump_h := t.jump_speed * t.jump_speed / (2.0 * t.player_gravity)
+		var t_up := int(round(t.jump_speed / t.player_gravity / DT))
+		var script := func(m: MatchSim, _k: int) -> void:
+			if m.state != MatchSim.State.RALLY:
+				return
+			var r := m.rules
+			if r.possession_team != 0:
+				# Receive: get under the ball, press Z as it comes down to chest height.
+				for j in range(m.path_now(), m.path.size()):
+					if m.path[j].x < t.net_x and m.path[j].y <= t.sweet_height_z:
+						var want: float = m.path[j].x - t.sweet_forward_z
+						roc.in_move = int(signf(want - roc.x)) if absf(want - roc.x) > 2.0 else 0
+						break
+				if roc.ball_in_reach(m.ball.pos) and m.ball.pos.y - roc.h <= t.sweet_height_z + 12.0:
+					roc.in_z = true
+			elif r.touches == 1 and r.last_toucher == roc:
+				# Teammate is setting: wait back from the net, out of the way.
+				var want := t.net_x - 50.0
+				roc.in_move = int(signf(want - roc.x)) if absf(want - roc.x) > 2.0 else 0
+			elif r.touches == 2 and r.last_toucher == m.players[1] and m.path_now() > 15:
+				# Attack the set: find where it comes down through hitting height, run, jump, hit.
+				for j in range(m.path_now(), m.path.size()):
+					if m.path[j].x < t.net_x and m.path[j].y <= jump_h + t.sweet_height_x and m.path[j].y < m.path[j - 1].y:
+						var want: float = m.path[j].x - t.sweet_forward_x
+						roc.in_move = int(signf(want - roc.x)) if absf(want - roc.x) > 2.0 else 0
+						if j - m.path_now() <= t_up and roc.on_ground and not st.jumped:
+							roc.in_jump = true
+							st.jumped = true
+						break
+				if not roc.on_ground and roc.ball_in_reach(m.ball.pos) and m.ball.pos.y - roc.h <= t.sweet_height_x + 10.0:
+					roc.in_x = true
+		_run_until_point(sim, 60 * 20, script)
+		if st.set_for_roc:
+			sets_for_roc += 1
+		if st.smashed:
+			smashes += 1
+			if st.crossed:
+				smashes_over += 1
+	check(sets_for_roc >= trials * 0.7, "the AI teammate sets for Roc after his pass (%d of %d)" % [sets_for_roc, trials])
+	check(smashes >= sets_for_roc * 0.7, "Roc can jump and smash the set (%d smashes from %d sets)" % [smashes, sets_for_roc])
+	check(smashes_over >= smashes * 0.8, "Roc's smashes go over the net (%d of %d)" % [smashes_over, smashes])
+	report.append("Human loop: %d of %d serves received and set for Roc, %d smashes, %d crossed the net"
+		% [sets_for_roc, trials, smashes, smashes_over])
+
+
+# ------------------------------------------------------------------ AI matches
+
+func test_ai_matches() -> void:
+	var points := 0
+	var contacts := 0
+	var body_contacts := 0
+	var rallies_with_attack := 0
+	var max_point_time := 0.0
+	var stuck := 0
+	var own_body := 0
+	var finished := 0
+	var crossings_below_tape := 0
+	var player_net_violations := 0
+	var overlap_ticks := 0
+	var rally_ticks := 0
+	var long_overlaps := 0
+	var wins := [0, 0]
+	var shot_counts := {}
+	for m in AI_MATCHES:
+		var sim := new_sim(false, 1000 + m * 7)
+		var overlap_run := [0, 0]
+		var st := {"point_time": 0.0, "had_attack": false, "prev_team": -1}
+		sim.contact_made.connect(func(p, shot, _q):
+			st.contacts = st.get("contacts", 0) + 1
+			shot_counts[shot] = shot_counts.get(shot, 0) + 1
+			if shot == "smash":
+				st.had_attack = true
+			if shot == "body" and st.prev_team == p.team:
+				st.own_body = st.get("own_body", 0) + 1
+			st.prev_team = p.team
+		)
+		sim.point_awarded.connect(func(_team, _reason, _x):
+			st.points = st.get("points", 0) + 1
+			st.max_time = maxf(st.get("max_time", 0.0), st.point_time)
+			st.point_time = 0.0
+			if st.had_attack:
+				st.attacks = st.get("attacks", 0) + 1
+			st.had_attack = false
+		)
+		var prev_ball := sim.ball.pos
+		for k in 60 * 60 * 15:
+			sim.step()
+			if sim.state == MatchSim.State.RALLY:
+				st.point_time += DT
+				if sim.flight_time > MatchSim.MAX_FLIGHT_TIME - DT:
+					stuck += 1
+				rally_ticks += 1
+				var b := sim.ball.pos
+				if (prev_ball.x - t.net_x) * (b.x - t.net_x) < 0.0:
+					var s := (t.net_x - prev_ball.x) / (b.x - prev_ball.x)
+					if lerpf(prev_ball.y, b.y, s) < t.net_height:
+						crossings_below_tape += 1
+				for team in 2:
+					var a := sim.player(team, 0)
+					var c := sim.player(team, 1)
+					var standing := absf(a.vx) < 20.0 and absf(c.vx) < 20.0
+					if absf(a.x - c.x) < 6.0 and a.on_ground and c.on_ground and standing:
+						overlap_ticks += 1
+						overlap_run[team] += 1
+						if overlap_run[team] == 60:
+							long_overlaps += 1
+					else:
+						overlap_run[team] = 0
+			prev_ball = sim.ball.pos
+			for p in sim.players:
+				if (p.team == 0 and p.x >= t.net_x) or (p.team == 1 and p.x <= t.net_x):
+					player_net_violations += 1
+			if sim.state == MatchSim.State.OVER:
+				finished += 1
+				wins[sim.winner] += 1
+				break
+		points += st.get("points", 0)
+		contacts += st.get("contacts", 0)
+		own_body += st.get("own_body", 0)
+		rallies_with_attack += st.get("attacks", 0)
+		max_point_time = maxf(max_point_time, st.get("max_time", 0.0))
+	body_contacts = shot_counts.get("body", 0)
+	check(finished == AI_MATCHES, "all %d AI matches finish (%d did)" % [AI_MATCHES, finished])
+	check(stuck == 0, "no rally gets stuck: the ball always lands (%d stuck)" % stuck)
+	check(crossings_below_tape == 0, "the ball never passes through the net (%d times)" % crossings_below_tape)
+	check(player_net_violations == 0, "no player crosses the net (%d ticks)" % player_net_violations)
+	var avg_contacts := float(contacts) / maxf(points, 1)
+	check(avg_contacts >= 3.0, "rallies happen: %.1f contacts per point" % avg_contacts)
+	var attack_share := float(rallies_with_attack) / maxf(points, 1)
+	check(attack_share >= 0.4, "pass-set-attack happens: %.0f%% of points include a smash" % (attack_share * 100))
+	var body_share := float(body_contacts) / maxf(contacts, 1)
+	var own_body_share := float(own_body) / maxf(contacts, 1)
+	check(own_body_share < 0.10, "players rarely get hit by their own team's ball (%.1f%% of contacts)" % (own_body_share * 100))
+	var overlap_share := float(overlap_ticks) / maxf(rally_ticks * 2, 1)
+	check(overlap_share < 0.02, "teammates rarely stand on top of each other (%.1f%% of rally time)" % (overlap_share * 100))
+	check(long_overlaps == 0, "teammates never stand overlapped for a second (%d times)" % long_overlaps)
+	# Same AI on both sides: neither side should be favoured by the code (left/right symmetry).
+	check(mini(wins[0], wins[1]) >= AI_MATCHES / 4, "identical AIs win about equally on either side (%d-%d)" % [wins[0], wins[1]])
+	report.append("AI matches: %d played, %d points, wins %d-%d" % [AI_MATCHES, points, wins[0], wins[1]])
+	report.append("  contacts per point %.1f, points with a smash %.0f%%, longest rally %.1f s"
+		% [avg_contacts, attack_share * 100, max_point_time])
+	report.append("  body contacts %.0f%% of contacts (%.1f%% from the player's own team)"
+		% [body_share * 100, own_body_share * 100])
+	report.append("  shots: %s" % str(shot_counts))
+
+
+# ------------------------------------------------------------------ text
+
+func test_catalan_text_renders() -> void:
+	var font: FontFile = load("res://assets/fonts/roc_font.fnt")
+	var required := "àèéíïòóúüçÀÈÉÍÏÒÓÚÜÇ·"
+	for ch in required:
+		check(font.has_char(ch.unicode_at(0)), "font has Catalan character '%s'" % ch)
+	var missing := {}
+	var all := Txt.all()
+	check(all.size() > 5, "text file loads")
+	for key in all:
+		var s: String = all[key]
+		var re := RegEx.create_from_string("\\{[a-z_]+\\}")
+		s = re.sub(s, "", true)
+		for ch in s:
+			if not font.has_char(ch.unicode_at(0)):
+				missing[ch] = key
+	for p in profiles:
+		for ch in p.display_name:
+			if not font.has_char(ch.unicode_at(0)):
+				missing[ch] = p.id
+	check(missing.is_empty(), "every on-screen character has a glyph (missing: %s)" % str(missing))

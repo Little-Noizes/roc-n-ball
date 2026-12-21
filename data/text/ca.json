@@ -1,0 +1,17 @@
+{
+	"title": "ROC N’ BALL",
+	"prototype": "PROTOTIP · FASE 1",
+	"location_barceloneta": "PLATJA DE LA BARCELONETA",
+	"team_vs": "{a} + {b}",
+	"point": "PUNT!",
+	"out": "FORA!",
+	"net": "XARXA!",
+	"serve": "SERVEI: {name}",
+	"serve_prompt": "Z: SERVEI SEGUR    X: SERVEI FORT",
+	"pause": "PAUSA",
+	"pause_prompt": "ESC: CONTINUA",
+	"victory": "VICTÒRIA!",
+	"defeat": "DERROTA",
+	"restart_prompt": "ENTER: TORNA A COMENÇAR",
+	"glyph_test": "àèéíïòóúüç ÀÈÉÍÏÒÓÚÜÇ col·lecció Fàcil Difícil Potència Crèdits Tria la parella"
+}

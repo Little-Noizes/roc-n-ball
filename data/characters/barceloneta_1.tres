@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="CharacterProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/character_profile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+id = "barceloneta_1"
+display_name = "RIVAL 1"
+kit_color = Color(0.784, 0.188, 0.173, 1)
+kit_trim = Color(1.000, 0.878, 0.627, 1)
+skin_color = Color(0.851, 0.612, 0.431, 1)
+hair_color = Color(0.165, 0.102, 0.071, 1)
+long_hair = false
+sunglasses = false
+velocitat = 5
+salt = 5
+potencia = 5
+defensa = 5

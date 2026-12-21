@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="CharacterProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/character_profile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+id = "roc"
+display_name = "ROC"
+kit_color = Color(0.114, 0.169, 0.353, 1)
+kit_trim = Color(1.000, 1.000, 1.000, 1)
+skin_color = Color(0.918, 0.706, 0.541, 1)
+hair_color = Color(0.949, 0.827, 0.353, 1)
+long_hair = true
+sunglasses = false
+velocitat = 5
+salt = 5
+potencia = 5
+defensa = 5
