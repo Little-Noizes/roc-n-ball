@@ -2,11 +2,11 @@
 
 A fictional 1987 Catalan arcade beach volleyball game. Godot 4.8, GDScript, Windows.
 
-Current state: **Phase 1, core prototype** (placeholder graphics, no sound). See the project brief and STATUS.md in the Claude project for scope and progress.
+Current state: **Phase 1 signed off; visual preview** (22 Dec 2026): the five stages with stand-in backgrounds made from Castro's concepts, and sprites cut from Castro's Roc sheet. No sound yet. See the project brief and STATUS.md in the Claude project for scope and progress.
 
 ## Play
 
-Run `RocNBall.exe`. It needs nothing else installed. The game opens straight into a match at the Barceloneta.
+Run `RocNBall.exe`. It needs nothing else installed. The game opens straight into a match at Puiggròs.
 
 | Key | Action |
 |---|---|
@@ -16,11 +16,19 @@ Run `RocNBall.exe`. It needs nothing else installed. The game opens straight int
 | X | Smash. When serving: power serve (faster, riskier) |
 | Esc | Pause |
 | Enter | New match (after the match ends) |
+| 1 to 5 | Switch stage and start a new match: 1 Puiggròs, 2 El Masnou, 3 Menorca, 4 Barceloneta, 5 Melbourne |
 | F11 | Full screen |
 
 How contact works: pressing Z or X opens a short window. If the ball comes into reach during that window, Roc plays it at the best moment inside it. So press **slightly early**, as the ball drops towards chest height just in front of Roc. Press too early and he swings at air; press late and the contact is worse. To smash: when your teammate sets the ball near the net, run under it, jump a moment before it drops to head height above you, and press X.
 
-Developer flags (after `--` on the command line): `--demo` lets the AI play Roc too; `--seed=N` fixes the random seed.
+Developer flags (after `--` on the command line): `--demo` lets the AI play Roc too; `--seed=N` fixes the random seed; `--stage=N` starts on stage N (1 to 5).
+
+## Art pipeline (prototype)
+
+- `tools/sprites/cut_sheet.py` cuts Castro's Roc sheet (`assets/reference/characters/`) into label maps at game scale (48 px tall).
+- `tools/sprites/restyle_heads.py` swaps Roc's hair for other hairstyles (Nil short, rival 1 near-bald, rival 2 medium); `make_sprite_sets.py` writes the sets to `data/sprites/`.
+- The game paints the sets with each character's colours at load (`scripts/view/sprite_painter.gd`), so opponents change kit with the stage.
+- Stages live in `data/stages/` (background, location name, ball colour, surface, opponent kit).
 
 ## Build from source
 

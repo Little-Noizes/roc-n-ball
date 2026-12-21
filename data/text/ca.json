@@ -1,7 +1,11 @@
 {
 	"title": "ROC N’ BALL",
-	"prototype": "PROTOTIP · FASE 1",
+	"prototype": "1-5: ESCENARI",
+	"location_puiggros": "PUIGGRÒS, LES GARRIGUES",
+	"location_masnou": "PLATJA DEL MASNOU",
+	"location_menorca": "MENORCA",
 	"location_barceloneta": "PLATJA DE LA BARCELONETA",
+	"location_melbourne": "PLATJA DE BRIGHTON, MELBOURNE",
 	"team_vs": "{a} + {b}",
 	"point": "PUNT!",
 	"out": "FORA!",

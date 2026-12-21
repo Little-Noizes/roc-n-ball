@@ -4,7 +4,7 @@
 
 [resource]
 script = ExtResource("1_prof")
-id = "barceloneta_1"
+id = "rival_1"
 display_name = "RIVAL 1"
 kit_color = Color(0.784, 0.188, 0.173, 1)
 kit_trim = Color(1.000, 0.878, 0.627, 1)
@@ -16,3 +16,8 @@ velocitat = 5
 salt = 5
 potencia = 5
 defensa = 5
+sprite_set = "rival_buzz"
+hair_ramp = PackedColorArray(0.329, 0.314, 0.353, 1, 0.204, 0.188, 0.220, 1, 0.133, 0.118, 0.141, 1, 0.071, 0.055, 0.071, 1)
+skin_ramp = PackedColorArray(0.784, 0.565, 0.392, 1, 0.667, 0.447, 0.290, 1, 0.525, 0.337, 0.212, 1, 0.337, 0.204, 0.125, 1)
+kit_ramp = PackedColorArray(0.275, 0.361, 0.706, 1, 0.110, 0.165, 0.486, 1, 0.047, 0.078, 0.282, 1)
+trim_ramp = PackedColorArray(0.957, 0.957, 0.957, 1, 0.667, 0.675, 0.737, 1)

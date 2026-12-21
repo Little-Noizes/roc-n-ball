@@ -1,14 +1,24 @@
 extends Node2D
-## Phase 1 match screen. Runs a MatchSim at 60 Hz, feeds it Roc's keys and draws everything
-## with placeholder shapes on the 320 x 240 pixel grid. Phase 4 replaces the drawing with sprites.
+## Match screen. Runs a MatchSim at 60 Hz, feeds it Roc's keys and draws it on the 320 x 240 pixel grid.
+## Visual preview (22 Dec): the five stages use stand-in backgrounds made from Castro's concepts, and the
+## players are sprites cut from Castro's Roc sheet (one body, each character with their own head and colours).
+## Keys 1 to 5 switch stage and restart the match. Phase 4 replaces the stand-in art.
 
 const TUNING: Tuning = preload("res://data/tuning.tres")
 const FONT: Font = preload("res://assets/fonts/roc_font.fnt")
 const PROFILE_PATHS := [
 	"res://data/characters/roc.tres",
-	"res://data/characters/parella.tres",
-	"res://data/characters/barceloneta_1.tres",
-	"res://data/characters/barceloneta_2.tres",
+	"res://data/characters/nil.tres",
+	"res://data/characters/rival_1.tres",
+	"res://data/characters/rival_2.tres",
+]
+## Tournament order (brief, 22 Dec): Puiggròs, El Masnou, Menorca, Barceloneta, then the secret final.
+const STAGE_PATHS := [
+	"res://data/stages/1_puiggros.tres",
+	"res://data/stages/2_masnou.tres",
+	"res://data/stages/3_menorca.tres",
+	"res://data/stages/4_barceloneta.tres",
+	"res://data/stages/5_melbourne.tres",
 ]
 
 const SKY := [Color("2f63c4"), Color("3b74d0"), Color("4b86da"), Color("619ae2"), Color("7cb0ea"), Color("98c4f0")]
@@ -21,6 +31,7 @@ const INK := Color("1a1420")
 const HUD_BG := Color("0e1630")
 const GOLD := Color("f8d030")
 const SHADOW := Color(0.25, 0.15, 0.05, 0.38)
+const SHADOW_GRASS := Color(0.04, 0.12, 0.02, 0.42)
 
 var t: Tuning = TUNING
 var sim: MatchSim
@@ -32,13 +43,44 @@ var banner_color := Color.WHITE
 var banner_time := 0.0
 var land_mark_x := -1.0
 var land_mark_in := true
-## Ball colour. Per stage once stages exist (Phase 3): El Masnou uses a pink ball.
+## Ball colour, from the stage: El Masnou uses a pink ball.
 var ball_color := Color("fbf6e6")
+var stages: Array = []
+var stage: StageData
+## Painted sprite frames per player (same order as sim.players); empty = placeholder drawing.
+var sprites: Array = [{}, {}, {}, {}]
+## Distance each player has run, to step the run cycle with the feet rather than the clock.
+var run_dist := [0.0, 0.0, 0.0, 0.0]
 
 
 func _ready() -> void:
+	profiles.clear()
+	stages.clear()
 	for path in PROFILE_PATHS:
 		profiles.append(load(path))
+	for path in STAGE_PATHS:
+		stages.append(load(path))
+	var first := 0
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--stage="):
+			first = clampi(int(a.get_slice("=", 1)) - 1, 0, stages.size() - 1)
+	set_stage(first)
+
+
+## Switches stage: background, ball colour and the opponents' kit, then starts a new match.
+func set_stage(index: int) -> void:
+	stage = stages[index]
+	ball_color = stage.ball_color
+	for i in profiles.size():
+		var prof: CharacterProfile = profiles[i]
+		var opponent := i >= 2
+		var set_name := prof.sprite_set
+		if opponent and stage.opponent_sunglasses:
+			set_name += "_shades"
+		sprites[i] = SpritePainter.paint(set_name, {
+			"hair": prof.hair_ramp, "skin": prof.skin_ramp,
+			"kit": stage.opponent_kit if opponent else prof.kit_ramp,
+			"trim": stage.opponent_trim if opponent else prof.trim_ramp})
 	new_match()
 
 
@@ -74,11 +116,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		paused = not paused
 	elif event.is_action_pressed("confirm") and sim.state == MatchSim.State.OVER:
 		new_match()
+	else:
+		for i in stages.size():
+			if event.is_action_pressed("stage_%d" % (i + 1)):
+				set_stage(i)
 
 
 func _process(delta: float) -> void:
 	if not paused:
 		anim_time += delta
+		for i in sim.players.size():
+			run_dist[i] += absf(sim.players[i].vx) * delta
 		banner_time = maxf(banner_time - delta, 0.0)
 	queue_redraw()
 
@@ -132,6 +180,9 @@ const SAND_TOP := 110.0
 
 
 func _draw_background() -> void:
+	if stage != null and stage.background != null:
+		draw_texture(stage.background, Vector2(-16, 0))
+		return
 	var y := 20
 	var band_h := [7, 8, 9, 10, 11, 12, 11]
 	for i in band_h.size():
@@ -192,7 +243,8 @@ func _draw_court() -> void:
 func _draw_shadow(x: float, h: float, width: float) -> void:
 	var w := floorf(clampf(width - h / 8.0, 4.0, width))
 	var a := clampf(1.0 - h / 260.0, 0.45, 1.0)
-	var c := Color(SHADOW.r, SHADOW.g, SHADOW.b, SHADOW.a * a)
+	var base := SHADOW_GRASS if stage != null and stage.surface == "grass" else SHADOW
+	var c := Color(base.r, base.g, base.b, base.a * a)
 	var x0 := floorf(x - w / 2.0)
 	_r(x0, t.ground_y, w, 1, c)
 	_r(x0 + 2, t.ground_y - 1, w - 4, 1, c)
@@ -273,7 +325,43 @@ func _pose(p: PlayerBody) -> String:
 	return "idle"
 
 
+## Sprite frame for each pose. Run steps through the 8-frame cycle every 8 px of ground covered.
+func _frame_for(p: PlayerBody, i: int, pose: String) -> String:
+	match pose:
+		"run":
+			return "run%d" % (int(run_dist[i] / 8.0) % 8)
+		"bump":
+			return "bump"
+		"set":
+			return "set"
+		"smash":
+			return "spike"
+		"jump":
+			return "jump_hit"
+	return "idle"
+
+
 func _draw_player(p: PlayerBody) -> void:
+	var i := sim.players.find(p)
+	var frames: Dictionary = sprites[i] if i >= 0 else {}
+	if frames.is_empty():
+		_draw_player_placeholder(p)
+		return
+	var pose := _pose(p)
+	var fr: Dictionary = frames.get(_frame_for(p, i, pose), frames["idle"])
+	# Sprites face right. Players face the net, but turn to run away from it.
+	var face := p.facing
+	if pose == "run":
+		face = 1 if p.vx > 0.0 else -1
+	var bx := floorf(p.x)
+	var by := _sy(p.h)
+	draw_set_transform(Vector2(bx, 0), 0, Vector2(float(face), 1))
+	draw_texture(fr["tex"], Vector2(-float(fr["ax"]), by - 1.0 - float(fr["ay"])))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+## Phase 1 placeholder figure, kept as a fallback if a sprite set is missing.
+func _draw_player_placeholder(p: PlayerBody) -> void:
 	var prof: CharacterProfile = p.profile
 	var bx := floorf(p.x)
 	var by := _sy(p.h)
@@ -342,9 +430,13 @@ func _text(pos: Vector2, s: String, c: Color, size: int = 12, align: int = HORIZ
 	if align != HORIZONTAL_ALIGNMENT_LEFT:
 		var w := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
 		x -= w if align == HORIZONTAL_ALIGNMENT_RIGHT else floorf(w / 2.0)
+	# Dark outline all round, so text reads over busy scenery.
 	var step := size / 12
-	draw_string(FONT, Vector2(floorf(x) + step, floorf(pos.y) + step), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, Color(0, 0, 0, 0.6))
-	draw_string(FONT, Vector2(floorf(x), floorf(pos.y)), s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+	var o := Vector2(floorf(x), floorf(pos.y))
+	var ink := Color(0.04, 0.03, 0.08, 0.85 * c.a)
+	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)]:
+		draw_string(FONT, o + d * step, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink)
+	draw_string(FONT, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
 func _draw_hud() -> void:
@@ -365,8 +457,8 @@ func _draw_hud() -> void:
 	_r(bx, 8, 4, 4, Color.WHITE)
 	_r(bx + 1, 9, 2, 2, Color("2858c8"))
 
-	_text(Vector2(316, 32), Txt.get_text("prototype"), Color(1, 1, 1, 0.55), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(4, 32), Txt.get_text("location_barceloneta"), Color(1, 1, 1, 0.8))
+	_text(Vector2(316, 32), Txt.get_text("prototype"), Color(1, 1, 1, 0.7), 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(4, 32), Txt.get_text(stage.location_key), Color(1, 1, 1, 0.85))
 
 	if sim.state == MatchSim.State.SERVE:
 		_text(Vector2(160, 46), Txt.get_text("serve", {"name": sim.server.profile.display_name}), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)

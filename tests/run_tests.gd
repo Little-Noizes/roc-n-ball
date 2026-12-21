@@ -4,7 +4,7 @@ extends SceneTree
 ## Exit code 0 when everything passes. Prints a short report with the AI match statistics.
 
 const DT := 1.0 / 60.0
-const PROFILE_IDS := ["roc", "parella", "barceloneta_1", "barceloneta_2"]
+const PROFILE_IDS := ["roc", "nil", "rival_1", "rival_2"]
 const AI_MATCHES := 24
 
 var t: Tuning
@@ -39,6 +39,7 @@ func _initialize() -> void:
 		"test_human_attack_loop",
 		"test_ai_matches",
 		"test_catalan_text_renders",
+		"test_stages_and_sprites",
 	]
 	for name in tests:
 		var before := failed
@@ -608,3 +609,70 @@ func test_catalan_text_renders() -> void:
 			if not font.has_char(ch.unicode_at(0)):
 				missing[ch] = p.id
 	check(missing.is_empty(), "every on-screen character has a glyph (missing: %s)" % str(missing))
+
+
+# ------------------------------------------------------------------ stages and sprites (visual preview)
+
+const STAGE_IDS := ["1_puiggros", "2_masnou", "3_menorca", "4_barceloneta", "5_melbourne"]
+
+
+func test_stages_and_sprites() -> void:
+	var stage_list: Array = []
+	for id in STAGE_IDS:
+		var st = load("res://data/stages/%s.tres" % id)
+		check(st is StageData, "stage %s loads" % id)
+		if not st is StageData:
+			continue
+		stage_list.append(st)
+		check(st.background != null and st.background.get_width() == 352 and st.background.get_height() == 240,
+			"stage %s has a 352 x 240 background" % id)
+		check(Txt.get_text(st.location_key) != st.location_key, "stage %s has a location name" % id)
+		check(st.opponent_kit.size() == 3 and st.opponent_trim.size() == 2, "stage %s has an opponent kit" % id)
+	check(stage_list.size() == 5, "five stages")
+	if stage_list.size() == 5:
+		check(stage_list[0].surface == "grass", "Puiggròs is a grass court")
+		check(_close(stage_list[1].ball_color, Color("ff4fa3")), "El Masnou has the pink ball")
+		check(stage_list[4].opponent_sunglasses, "Melbourne opponents wear sunglasses")
+	# Every character's sprite set has every frame the match screen draws, and paints cleanly.
+	for prof in profiles:
+		check(prof.hair_ramp.size() == 4 and prof.skin_ramp.size() == 4 and prof.kit_ramp.size() == 3
+			and prof.trim_ramp.size() == 2, "%s has colour ramps" % prof.id)
+		for set_name in [prof.sprite_set, prof.sprite_set + "_shades"]:
+			if set_name == "roc_shades" or set_name == "nil_shades":
+				continue
+			var frames := SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
+				"kit": prof.kit_ramp, "trim": prof.trim_ramp})
+			var ok := not frames.is_empty()
+			for f in SpritePainter.REQUIRED_FRAMES:
+				ok = ok and frames.has(f) and frames[f]["tex"] != null
+			check(ok, "sprite set %s has every frame" % set_name)
+			if ok:
+				var idle: Texture2D = frames["idle"]["tex"]
+				var height: int = frames["idle"]["ay"] + 1
+				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
+	# Every pixel label in every set is a known colour slot.
+	for set_name in ["roc", "nil", "rival_buzz", "rival_ginger", "rival_buzz_shades", "rival_ginger_shades"]:
+		var s := SpritePainter.load_set(set_name)
+		var n: int = s["labels"].size()
+		var bad := 0
+		for f in s["frames"]:
+			for v in s["frames"][f]["data"]:
+				if v != 255 and v >= n:
+					bad += 1
+		check(bad == 0, "sprite set %s uses only known colour slots" % set_name)
+	# The match screen switches through all five stages without errors.
+	var scene: PackedScene = load("res://scenes/beach_court.tscn")
+	var court: Node = scene.instantiate()
+	root.add_child(court)
+	if court.stages.is_empty():
+		court._ready()   # _ready waits for the first frame when run from _initialize
+	for i in 5:
+		court.set_stage(i)
+		check(court.stage == stage_list[i] and court.sprites[0].size() >= SpritePainter.REQUIRED_FRAMES.size()
+			and court.sprites[3].size() >= SpritePainter.REQUIRED_FRAMES.size(), "match screen switches to stage %d" % (i + 1))
+	check(_close(court.ball_color, Color("fbf6e6")), "ball is white at Melbourne")
+	court.queue_free()
+
+
+func _close(a: Color, b: Color) -> bool:
+	return absf(a.r - b.r) < 0.01 and absf(a.g - b.g) < 0.01 and absf(a.b - b.b) < 0.01

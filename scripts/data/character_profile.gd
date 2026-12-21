@@ -12,6 +12,15 @@ extends Resource
 @export var hair_color: Color = Color("f2d35a")
 @export var long_hair: bool = false
 @export var sunglasses: bool = false
+@export_group("Sprites")
+## Sprite set in res://data/sprites/ (see tools/sprites/): Roc's body and moves with this character's head.
+@export var sprite_set: String = "roc"
+## Colour ramps, light to dark: hair and skin four shades, home kit three, side stripe two.
+## Opponents wear the stage's kit instead of their home kit.
+@export var hair_ramp: PackedColorArray = PackedColorArray()
+@export var skin_ramp: PackedColorArray = PackedColorArray()
+@export var kit_ramp: PackedColorArray = PackedColorArray()
+@export var trim_ramp: PackedColorArray = PackedColorArray()
 @export_group("Attributes")
 @export_range(1, 10) var velocitat: int = 5
 @export_range(1, 10) var salt: int = 5

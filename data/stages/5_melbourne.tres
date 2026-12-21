@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="StageData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/concept/melbourne.png" id="2_bg"]
+
+[resource]
+script = ExtResource("1_stage")
+id = "melbourne"
+order = 5
+location_key = "location_melbourne"
+background = ExtResource("2_bg")
+ball_color = Color(0.984, 0.965, 0.902, 1)
+surface = "sand"
+opponent_kit = PackedColorArray(1.000, 0.510, 0.843, 1, 0.980, 0.251, 0.686, 1, 0.667, 0.078, 0.451, 1)
+opponent_trim = PackedColorArray(0.157, 0.141, 0.173, 1, 0.063, 0.047, 0.071, 1)
+opponent_sunglasses = true

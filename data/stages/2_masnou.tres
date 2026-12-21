@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="StageData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+[ext_resource type="Texture2D" path="res://assets/backgrounds/concept/masnou.png" id="2_bg"]
+
+[resource]
+script = ExtResource("1_stage")
+id = "masnou"
+order = 2
+location_key = "location_masnou"
+background = ExtResource("2_bg")
+ball_color = Color(1.000, 0.310, 0.639, 1)
+surface = "sand"
+opponent_kit = PackedColorArray(1.000, 0.902, 0.376, 1, 0.941, 0.745, 0.118, 1, 0.659, 0.463, 0.039, 1)
+opponent_trim = PackedColorArray(0.871, 0.188, 0.157, 1, 0.549, 0.094, 0.078, 1)
+opponent_sunglasses = false

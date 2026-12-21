@@ -4,7 +4,7 @@ extends SceneTree
 func _initialize() -> void:
 	var t: Tuning = load("res://data/tuning.tres")
 	var profs := []
-	for n in ["roc", "parella", "barceloneta_1", "barceloneta_2"]:
+	for n in ["roc", "nil", "rival_1", "rival_2"]:
 		profs.append(load("res://data/characters/%s.tres" % n))
 	var sim := MatchSim.new(t, profs, false, 7)
 	sim.contact_made.connect(func(p, shot, q): print("%6.2f contact %s%d %s q=%.2f ball=(%.0f,%.0f)" % [sim.tick / 60.0, "LR"[p.team], p.slot, shot, q, sim.ball.pos.x, sim.ball.pos.y]))
