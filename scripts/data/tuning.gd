@@ -39,7 +39,7 @@ extends Resource
 @export var ground_decel: float = 1000.0
 @export var air_accel: float = 260.0
 @export var player_gravity: float = 900.0
-@export var jump_speed: float = 245.0
+@export var jump_speed: float = 276.0
 @export var land_recovery: float = 0.06
 ## Contact zone, relative to the feet. A press of Z or X is live for swing_time. While it is live
 ## and the ball is in the zone, contact happens at the best moment (when the quality stops improving),

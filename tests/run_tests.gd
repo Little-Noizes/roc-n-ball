@@ -44,6 +44,8 @@ func _initialize() -> void:
 		"test_block",
 		"test_dive",
 		"test_teo_plays_balls_in_reach",
+		"test_ball_back_at_last_hitter",
+		"test_jump_heights_by_level",
 		"test_ai_matches",
 		"test_ai_levels",
 		"test_catalan_text_renders",
@@ -809,6 +811,59 @@ func test_ai_levels() -> void:
 				wins += 1
 		check(wins >= n - 1, "%s beats %s (%d of %d matches, sides swapped)" % [pr[0], pr[1], wins, n])
 		report.append("Levels: %s beat %s in %d of %d" % [pr[0], pr[1], wins, n])
+
+
+func test_ball_back_at_last_hitter() -> void:
+	# Castro's bug (22 Dec): a ball off an opponent's head that went out counted against the hitter.
+	# Cause: a player who had just played the ball was see-through to it for half a second.
+	for case in ["fresh", "just played"]:
+		var sim := _staged_sim(1)
+		var opp := sim.player(1, 0)
+		opp.place(250.0)
+		# The opponent sends it over; Roc plays it straight back at him.
+		sim.rules.last_toucher = opp
+		opp.ignore_ball = t.hitter_ignore_time if case == "just played" else 0.0
+		var roc := sim.player(0, 0)
+		sim._apply_contact(roc, Vector3(1.0, 0.0, 0.0))
+		sim.ball.pos = Vector2(opp.x - 14.0, opp.h + t.player_height - 3.0)
+		sim.ball.vel = Vector2(320.0, 30.0)
+		sim._recompute_path()
+		var shots := []
+		var result := []
+		sim.contact_made.connect(func(p, shot, _q): shots.append([p, shot]))
+		sim.point_awarded.connect(func(team, reason, _x): result.append([team, reason]))
+		for k in 400:
+			sim.step()
+			if not result.is_empty():
+				break
+		var hit: bool = shots.size() >= 1 and shots[0][0] == opp
+		check(hit and result.size() == 1 and result[0][0] == 0,
+			"ball off the head of an opponent who %s goes out: point to the hitter (%s)" % ["hadn't touched it" if case == "fresh" else "had just played it", result])
+
+
+func test_jump_heights_by_level() -> void:
+	# Castro (22 Dec): Roc and Teo jump a little above the net; on Fàcil the opponents keep the lower jump,
+	# on Normal and Difícil everyone jumps the same.
+	var peak := func(p: PlayerBody) -> float:
+		var top := 0.0
+		p.place(80.0)
+		p.in_jump = true
+		for k in 120:
+			p.step(MatchSim.DT)
+			p.in_jump = false
+			top = maxf(top, p.h)
+		return top
+	var heights := {}
+	for lv in ["facil", "normal", "dificil"]:
+		var sim := MatchSim.new(t, profiles, true, 3)
+		sim.set_skills(load("res://data/difficulty/partner.tres"), load("res://data/difficulty/%s.tres" % lv))
+		heights[lv] = [peak.call(sim.player(0, 0)), peak.call(sim.player(0, 1)), peak.call(sim.player(1, 0))]
+	var roc_h: float = heights["normal"][0]
+	check(roc_h >= 38.0 and roc_h <= 42.0, "Roc's jump peaks about 40 px up, waist above the tape (%.1f px)" % roc_h)
+	check(absf(heights["facil"][1] - roc_h) < 0.5 and absf(heights["facil"][2] - 31.4) < 1.0,
+		"Fàcil: Teo jumps like Roc, opponents keep the Phase 1 jump, about 31 px (%s)" % [heights["facil"]])
+	check(absf(heights["normal"][2] - roc_h) < 0.5 and absf(heights["dificil"][2] - roc_h) < 0.5,
+		"Normal and Difícil: opponents jump as high as Roc (%s, %s)" % [heights["normal"], heights["dificil"]])
 
 
 # ------------------------------------------------------------------ text

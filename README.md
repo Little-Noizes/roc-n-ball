@@ -6,7 +6,7 @@ Current state: **Phase 1 signed off; visual preview** (22 Dec 2026): the five st
 
 ## Play
 
-Run `RocNBall.exe`. It needs nothing else installed. The game opens straight into a match at Puiggròs.
+Run `RocNBall.exe`, with `RocNBall.pck` (the game data) in the same folder. It needs nothing else installed. (From 22 Dec the data ships beside the .exe: Windows Security blocked a build with the data packed inside.) The game opens straight into a match at Puiggròs.
 
 | Key | Action |
 |---|---|

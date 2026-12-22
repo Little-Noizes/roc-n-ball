@@ -14,7 +14,7 @@ import base64, json, os, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
-from restyle_heads import restyle, FRAMES
+from restyle_heads import restyle, mane_to_hair, FRAMES
 
 CUT = sys.argv[1] if len(sys.argv) > 1 else 'assets/reference/characters/cut1'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'data/sprites'
@@ -33,6 +33,8 @@ for name, (style, shades) in SETS.items():
         sx = sy = 0
         if style:
             lab, (sx, sy) = restyle(lab, labels, f, style, shades)
+        else:
+            lab = mane_to_hair(lab, labels, f)
         a = meta['frames'][f]
         frames[f] = {'w': int(lab.shape[1]), 'h': int(lab.shape[0]), 'ax': int(a['ax'] + sx), 'ay': int(a['ay'] + sy),
                      'data': base64.b64encode(np.ascontiguousarray(lab, np.uint8).tobytes()).decode()}

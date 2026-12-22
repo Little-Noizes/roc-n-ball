@@ -34,6 +34,7 @@ var ignore_ball := 0.0
 var recovery := 0.0
 var net_bump := 0.0         ## speed at which this player ran into the net this step (0 if not)
 var dive_left := 0.0        ## time left in a dive (0 when not diving)
+var jump_scale := 1.0       ## from the player's AI level (Fàcil opponents jump lower); 1 for Roc
 var dive_dir := 0
 
 # For the view: the last action and how long ago it happened.
@@ -51,7 +52,7 @@ func _init(tuning: Tuning, prof: CharacterProfile, team_idx: int, slot_idx: int)
 
 ## Jump take-off speed after the Salt attribute.
 func jump_speed() -> float:
-	return t.jump_speed * attr_scale(profile.salt if profile else 5, t.attr_jump)
+	return t.jump_speed * attr_scale(profile.salt if profile else 5, t.attr_jump) * jump_scale
 
 
 ## Run speed after the Velocitat attribute.

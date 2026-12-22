@@ -16,3 +16,4 @@ block_timing_error = 0.15
 dive_chance = 0.0
 shot_choice = 0.35
 power_serve_chance = 0.05
+jump_scale = 0.888

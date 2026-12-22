@@ -24,5 +24,8 @@ extends Resource
 @export var dive_chance: float = 0.35
 ## 1 = always smashes into the most open court; lower = picks its line with more guesswork.
 @export var shot_choice: float = 1.0
+## Jump take-off speed relative to the base (Castro, 22 Dec: on Fàcil only Roc and Teo get the
+## higher jump; on Normal and Difícil everyone jumps equally high).
+@export var jump_scale: float = 1.0
 ## Chance of a power serve instead of a safe one.
 @export var power_serve_chance: float = 0.2

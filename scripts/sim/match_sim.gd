@@ -38,6 +38,7 @@ var flight_time := 0.0        ## time since the last touch
 var _last_fast := 0.0         ## how fast the ball being played was (0..1), for contact_error
 var winner := -1
 ## AI level per player (null = human). Opponents use the chosen level, Teo the partner level.
+## A level's jump_scale also sets how high those players jump (Fàcil opponents jump lower).
 var skills: Array = [null, null, null, null]
 
 
@@ -63,6 +64,7 @@ func set_skills(partner: AISkill, opponents: AISkill) -> void:
 		skills[i] = s if ais[i] != null else null
 		if ais[i] != null and s != null:
 			ais[i].apply_skill(s)
+			players[i].jump_scale = s.jump_scale
 
 
 func player(team: int, slot: int) -> PlayerBody:
@@ -300,6 +302,7 @@ func _check_block() -> bool:
 		ball.spin = -ball.spin * 0.5
 		rules.on_touch(p, true)
 		p.ignore_ball = 0.2
+		_only_hitter_ignores(p)
 		rally_contacts += 1
 		flight_time = 0.0
 		touched_net_since_contact = false
@@ -346,7 +349,17 @@ func _check_contacts() -> void:
 
 ## A deliberate contact: work out the target, add error from contact quality,
 ## then solve the impulse and let physics fly the ball.
+## The short guard after a touch only stops a player playing his own ball twice in a row. Once anyone
+## else touches the ball, the guard is off: a ball sent straight back at a player who just played it
+## hits him (Castro's bug, 22 Dec: it used to pass through and land out against the hitter).
+func _only_hitter_ignores(hitter: PlayerBody) -> void:
+	for q in players:
+		if q != hitter:
+			q.ignore_ball = 0.0
+
+
 func _apply_contact(p: PlayerBody, cq: Vector3) -> void:
+	_only_hitter_ignores(p)
 	# Fast incoming balls are harder to control.
 	var fast := clampf((absf(ball.vel.x) - t.fast_ball_threshold) / t.fast_ball_range, 0.0, 1.0)
 	cq.x *= 1.0 - t.fast_ball_penalty * fast
@@ -527,6 +540,7 @@ func _body_bounce(p: PlayerBody) -> void:
 	ball.pos += n * 2.0
 	rules.on_touch(p, false, true)
 	p.ignore_ball = 0.5
+	_only_hitter_ignores(p)
 	rally_contacts += 1
 	flight_time = 0.0
 	touched_net_since_contact = false

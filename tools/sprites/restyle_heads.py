@@ -266,3 +266,32 @@ def restyle(lab, labels, frame, style, sunglasses=False):
     y0, x0 = min(ys.min(), P), min(xs.min(), P)
     y1, x1 = max(ys.max() + 1, P + h), max(xs.max() + 1, P + w)
     return out[y0:y1, x0:x1], (P - x0, P - y0)
+
+
+def mane_to_hair(lab, labels, frame):
+    """Roc keeps his own curls, but the cut sorted many of their highlights as skin, which made the hair
+    read pale. Inside the mane (as found by restyle), skin pixels away from the face and outside the
+    keep boxes become hair of the same shade (Castro, 22 Dec: Roc's hair more yellow)."""
+    view, (ex, ey), keeps = FRAMES[frame]
+    L = {n: i for i, n in enumerate(labels)}
+    name = np.array(labels + [''] * (256 - len(labels)), object)[lab]
+    cls = np.array([n.rstrip('0123') for n in name.ravel()], object).reshape(lab.shape)
+    h, w = lab.shape
+    hair = cls == 'hair'
+    body = np.isin(cls, ['kit', 'trim'])
+    kit_top = np.where(body)[0].min()
+    yy = np.arange(h)[:, None] + np.zeros((1, w), int)
+    xx = np.zeros((h, 1), int) + np.arange(w)[None, :]
+    chin = ey + 4
+    upper = hair & (yy <= max(kit_top, chin + 3))
+    hull = ndimage.binary_fill_holes(ndimage.binary_closing(upper, iterations=2, border_value=0) | upper)
+    face = (xx >= ex - 2) & (xx <= ex + 5) & (yy >= ey - 2) & (yy <= ey + 5) if view == 'side' else \
+           (xx >= ex - 1) & (xx <= ex + 6) & (yy >= ey - 2) & (yy <= ey + 5)
+    keep = np.zeros_like(hull)
+    for x0, y0, x1, y1 in keeps:
+        keep[y0:y1 + 1, x0:x1 + 1] = True
+    out = lab.copy()
+    turn = hull & (cls == 'skin') & ~face & ~keep
+    for s in '0123':
+        out[turn & (lab == L['skin' + s])] = L['hair' + s]
+    return out
