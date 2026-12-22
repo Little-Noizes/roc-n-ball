@@ -2,9 +2,13 @@
 """Castro's 22 Dec feedback on the stand-in backgrounds (Phase 4 redraws them; these notes go into the art prompts).
 
 Reads the first stand-ins from assets/reference/backgrounds/standin_v1/ and writes assets/backgrounds/concept/:
- - masnou, menorca, barceloneta, melbourne: scenery moved up SHIFT px so a strip of clear sand lies behind
-   the court's far line (it was right against the wall, shoreline, tower and bathing boxes). The top rows
-   lost sit under the scoreboard; the bottom rows are refilled with the same sand.
+ - masnou, menorca, barceloneta: the first stand-ins cut the scene with a hard straight edge where the
+   plain sand began, slicing the boats, the umbrellas, the lifeguard chair and the shoreline. Castro's
+   "the field overlaps wrongly" meant that. The scene is now rebuilt from Castro's concept down to just
+   below those things (concept row = (y - offset) / scale, fitted to the first stand-ins), then blended
+   into the plain sand over 8 rows with an ordered dither. (A first attempt on 22 Dec moved the whole
+   scene up 19 px instead; it hid the church, L'Estel Ferit and the sky. Castro: "looks weird".)
+ - melbourne: keeps that 19 px move (Castro happy with it), as SHIFT below.
  - masnou: the senyera on the wall redrawn with yellow on both outer edges and four red stripes.
  - menorca: the llaüt moved from the middle (behind the net) to the right-hand side.
 Puiggròs is unchanged. Melbourne's senyera bathing box already has yellow edges and four red stripes.
@@ -62,10 +66,39 @@ def move_boat(a, x0=145, x1=223, y0=72, y1=111, dx=100):
     return a
 
 
+# concept file, vertical scale, offset (screen y = concept row * scale + offset), last scene row, blend rows
+RESEAM = {
+    'masnou': ('el-masnou', 0.206, -26, 138, 8),
+    'menorca': ('menorca', 0.202, -28, 136, 8),
+    'barceloneta': ('barceloneta', 0.204, -18, 145, 6),
+}
+BAYER = np.array([[0, 8, 2, 10], [12, 4, 14, 6], [3, 11, 1, 9], [15, 7, 13, 5]]) / 16.0
+
+
+def reseam(name):
+    concept, sy, off, last, blend = RESEAM[name]
+    plain = load(name)
+    con = Image.open(f'assets/reference/backgrounds/concept1-{concept}.png').convert('RGB')
+    h = int(round(con.height * sy))
+    sc = np.asarray(con.resize((352, h), Image.BOX)).astype(np.int32)
+    a = plain.copy()
+    for y in range(0, last + blend + 1):
+        r = y - off
+        if r < 0 or r >= h:
+            continue
+        if y <= last:
+            a[y] = sc[r]
+        else:
+            keep = 1.0 - (y - last) / (blend + 1)         # share of the concept's own beach
+            use = BAYER[y % 4][np.arange(352) % 4] < keep
+            a[y, use] = sc[r, use]
+    return a
+
+
 fixes = {
-    'masnou': lambda a: shift_up(senyera(a, 232, 112)),
-    'menorca': lambda a: shift_up(move_boat(a)),
-    'barceloneta': shift_up,
+    'masnou': lambda a: senyera(reseam('masnou'), 232, 112),
+    'menorca': lambda a: move_boat(reseam('menorca')),
+    'barceloneta': lambda a: reseam('barceloneta'),
     'melbourne': shift_up,
 }
 for name, fix in fixes.items():
