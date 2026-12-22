@@ -101,6 +101,41 @@ extends Resource
 @export var power_serve_time: float = 0.85
 @export var power_serve_error: float = 32.0
 
+@export_group("Attributes")
+## Character attributes run 1 to 10; 5 is the base. Each point away from 5 changes:
+@export var attr_run: float = 0.03          ## run speed by this fraction (Velocitat)
+@export var attr_jump: float = 0.02         ## jump take-off speed (Salt)
+@export var attr_power: float = 0.04        ## smash and power-serve speed (Potència)
+@export var attr_defence: float = 0.06      ## the miss on passes, sets and returns (Defensa)
+
+@export_group("Faults")
+## Running or drifting into the net faster than this (px/s) during a rally is a net touch.
+@export var net_touch_speed: float = 60.0
+
+## Share of the run-up speed kept at take-off.
+@export var jump_carry: float = 0.55
+
+@export_group("Block")
+## A player in the air within this distance of the net has hands up: a block.
+@export var block_range: float = 14.0
+## Hands reach this far above the head, span this much height, and reach this far over the net.
+@export var block_span: float = 12.0
+@export var block_reach: float = 6.0
+@export var block_depth: float = 7.0
+## How much of the ball's speed comes back off the block, and how much is turned down.
+@export var block_restitution: float = 0.55
+@export var block_down: float = 0.5
+
+@export_group("Dive")
+## Z on a low ball just out of reach throws a dive: a burst of speed and a long reach low down.
+@export var dive_speed: float = 170.0
+@export var dive_time: float = 0.28
+@export var dive_reach_x: float = 24.0
+@export var dive_recovery: float = 0.55
+## A dive can only play balls this low (px above the sand) and passes are less accurate.
+@export var dive_max_height: float = 30.0
+@export var dive_quality: float = 0.5
+
 @export_group("Flow")
 @export var point_pause: float = 1.8
 @export var ai_serve_delay: float = 1.0

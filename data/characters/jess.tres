@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="CharacterProfile" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/character_profile.gd" id="1_prof"]
+
+[resource]
+script = ExtResource("1_prof")
+id = "jess"
+display_name = "JESS"
+kit_color = Color(0.110, 0.165, 0.486, 1)
+kit_trim = Color(0.957, 0.957, 0.957, 1)
+skin_color = Color(0.980, 0.831, 0.690, 1)
+hair_color = Color(0.925, 0.831, 0.510, 1)
+long_hair = true
+velocitat = 7
+salt = 5
+potencia = 5
+defensa = 7
+sprite_set = "long"
+hair_ramp = PackedColorArray(0.988, 0.941, 0.714, 1, 0.925, 0.831, 0.510, 1, 0.776, 0.643, 0.345, 1, 0.518, 0.408, 0.212, 1)
+skin_ramp = PackedColorArray(0.980, 0.831, 0.690, 1, 0.918, 0.675, 0.502, 1, 0.769, 0.494, 0.337, 1, 0.502, 0.298, 0.196, 1)
+kit_ramp = PackedColorArray(0.275, 0.361, 0.706, 1, 0.110, 0.165, 0.486, 1, 0.047, 0.078, 0.282, 1)
+trim_ramp = PackedColorArray(0.957, 0.957, 0.957, 1, 0.667, 0.675, 0.737, 1)

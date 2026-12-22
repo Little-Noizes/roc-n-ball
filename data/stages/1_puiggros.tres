@@ -1,6 +1,8 @@
-[gd_resource type="Resource" script_class="StageData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="StageData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+[ext_resource type="Resource" path="res://data/characters/laia.tres" id="3_opp1"]
+[ext_resource type="Resource" path="res://data/characters/pau.tres" id="4_opp2"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/concept/puiggros.png" id="2_bg"]
 
 [resource]
@@ -14,3 +16,5 @@ surface = "grass"
 opponent_kit = PackedColorArray(1.000, 0.659, 0.282, 1, 0.925, 0.455, 0.110, 1, 0.588, 0.259, 0.047, 1)
 opponent_trim = PackedColorArray(0.957, 0.957, 0.957, 1, 0.667, 0.675, 0.737, 1)
 opponent_sunglasses = false
+opponent_1 = ExtResource("3_opp1")
+opponent_2 = ExtResource("4_opp2")

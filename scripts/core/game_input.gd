@@ -13,6 +13,7 @@ const BINDINGS := {
 	"pause": [KEY_ESCAPE],
 	"fullscreen": [KEY_F11],
 	# Visual preview: switch stage (Phase 3 replaces this with the tournament map).
+	"level": [KEY_TAB],
 	"stage_1": [KEY_1],
 	"stage_2": [KEY_2],
 	"stage_3": [KEY_3],

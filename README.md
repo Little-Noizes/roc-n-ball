@@ -17,11 +17,12 @@ Run `RocNBall.exe`. It needs nothing else installed. The game opens straight int
 | Esc | Pause |
 | Enter | New match (after the match ends) |
 | 1 to 5 | Switch stage and start a new match: 1 Puiggròs, 2 El Masnou, 3 Menorca, 4 Barceloneta, 5 Melbourne |
+| Tab | Opponents' level: Fàcil, Normal, Difícil (starts a new match) |
 | F11 | Full screen |
 
 How contact works: pressing Z or X opens a short window. If the ball comes into reach during that window, Roc plays it at the best moment inside it. So press **slightly early**, as the ball drops towards chest height just in front of Roc. Press too early and he swings at air; press late and the contact is worse. To smash: when your teammate sets the ball near the net, run under it, jump a moment before it drops to head height above you, and press X.
 
-Developer flags (after `--` on the command line): `--demo` lets the AI play Roc too; `--seed=N` fixes the random seed; `--stage=N` starts on stage N (1 to 5).
+Developer flags (after `--` on the command line): `--demo` lets the AI play Roc too; `--seed=N` fixes the random seed; `--stage=N` starts on stage N (1 to 5); `--short` plays to 3 points.
 
 ## Art pipeline (prototype)
 

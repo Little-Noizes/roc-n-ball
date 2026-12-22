@@ -37,6 +37,8 @@ var rally_contacts := 0       ## contacts in the current rally, serve included
 var flight_time := 0.0        ## time since the last touch
 var _last_fast := 0.0         ## how fast the ball being played was (0..1), for contact_error
 var winner := -1
+## AI level per player (null = human). Opponents use the chosen level, Teo the partner level.
+var skills: Array = [null, null, null, null]
 
 
 func _init(tuning: Tuning, profiles: Array, roc_is_human: bool, seed_value: int = 1, first_serve: int = 0) -> void:
@@ -52,6 +54,15 @@ func _init(tuning: Tuning, profiles: Array, roc_is_human: bool, seed_value: int 
 	rules = VolleyballRules.new(t, first_serve)
 	rules.point_scored.connect(_on_point)
 	setup_point()
+
+
+## Sets each computer player's level: Roc's partner and the opponents.
+func set_skills(partner: AISkill, opponents: AISkill) -> void:
+	for i in 4:
+		var s: AISkill = partner if i < 2 else opponents
+		skills[i] = s if ais[i] != null else null
+		if ais[i] != null and s != null:
+			ais[i].apply_skill(s)
 
 
 func player(team: int, slot: int) -> PlayerBody:
@@ -130,7 +141,9 @@ func _step_serve(dt: float) -> void:
 		server.in_x = false
 		server.in_jump = false
 	elif state_time >= t.ai_serve_delay:
-		want = PlayerBody.Swing.Z if rng.randf() < 0.8 else PlayerBody.Swing.X
+		var sk: AISkill = skills[server.team * 2 + server.slot]
+		var power_chance := sk.power_serve_chance if sk else 0.2
+		want = PlayerBody.Swing.X if rng.randf() < power_chance else PlayerBody.Swing.Z
 	for p in players:
 		if p == server:
 			# The server stays behind the baseline.
@@ -161,7 +174,7 @@ func serve(power: bool) -> void:
 	var target := Vector2(tx, t.ball_radius)
 	var v: Vector2
 	if power:
-		var time := _fastest_clearing_time(ball.pos, target, t.power_serve_time)
+		var time := _fastest_clearing_time(ball.pos, target, t.power_serve_time / PlayerBody.attr_scale(server.profile.potencia, t.attr_power))
 		time *= rng.randf_range(0.9, 1.05)
 		v = BallBody.velocity_for_time(t, ball.pos, target, time)
 	else:
@@ -183,7 +196,13 @@ func serve(power: bool) -> void:
 func _step_rally(dt: float) -> void:
 	_think_ais(dt)
 	for p in players:
+		if p.in_z and _dive_wanted(p):
+			p.start_dive(int(signf(ball.pos.x - p.x)))
 		p.step(dt)
+	for p in players:
+		if p.net_bump >= t.net_touch_speed:
+			rules.on_net_touch(p)
+			return
 	var ev := ball.step(dt)
 	if ev & (BallBody.EV_NET | BallBody.EV_TAPE):
 		touched_net_since_contact = true
@@ -193,6 +212,8 @@ func _step_rally(dt: float) -> void:
 		land_x = ball.pos.x
 		ball_event.emit("sand")
 		rules.on_ball_landed(land_x)
+		return
+	if _check_block():
 		return
 	_check_contacts()
 	flight_time += dt
@@ -237,6 +258,57 @@ func _on_point(team: int, reason: String) -> void:
 
 # ---------------------------------------------------------------- contacts
 
+## Z on a low ball just out of reach throws a dive towards it.
+func _dive_wanted(p: PlayerBody) -> bool:
+	if not p.on_ground or p.is_diving() or p.recovery > 0.0 or p.swing != PlayerBody.Swing.NONE:
+		return false
+	if not is_on_side(ball.pos.x, p.team) or ball.vel.y > 0.0:
+		return false
+	var rel := ball.pos.y - p.h
+	if rel > t.dive_max_height + 18.0 or p.ball_in_reach(ball.pos):
+		return false
+	var dist := absf(ball.pos.x - p.x)
+	return dist > t.reach_x - 4.0 and dist <= t.reach_x + t.dive_reach_x
+
+
+## Hands up at the net: a ball from the other side that comes into a blocker's hands rebounds.
+## A ball into the fingertips deflects up on the blocker's side (soft block, playable);
+## into the hands it goes straight back down on the attacker's side. A block counts as a touch.
+func _check_block() -> bool:
+	if rules.possession_team < 0 or rules.serve_in_flight:
+		return false
+	for p in players:
+		if p.team == rules.possession_team or not p.is_blocking() or p.ignore_ball > 0.0:
+			continue
+		var dir := float(p.facing)
+		var coming := ball.vel.x * dir < 0.0
+		var top := p.h + t.player_height + t.block_reach
+		var bottom := maxf(t.net_height, top - t.block_span)
+		var over := (ball.pos.x - t.net_x) * dir          # >0: over the attacker's side
+		if not coming or over < -t.block_depth - t.ball_radius or over > t.ball_radius + 2.0:
+			continue
+		if ball.pos.y < bottom - t.ball_radius or ball.pos.y > top + t.ball_radius:
+			continue
+		var speed := ball.vel.length()
+		if ball.pos.y > top - 4.0:
+			# Fingertips: up and onto my side, slowed.
+			ball.vel = Vector2(ball.vel.x * 0.35, absf(ball.vel.y) * 0.3 + 80.0)
+		else:
+			# Stuff: back and down onto their side.
+			ball.vel = Vector2(-ball.vel.x * t.block_restitution, -speed * t.block_down * rng.randf_range(0.6, 1.0))
+			ball.pos.x = t.net_x + dir * (t.ball_radius + 1.0)
+		ball.spin = -ball.spin * 0.5
+		rules.on_touch(p, true)
+		p.ignore_ball = 0.2
+		rally_contacts += 1
+		flight_time = 0.0
+		touched_net_since_contact = false
+		_recompute_path()
+		contact_made.emit(p, "block", 1.0)
+		return true
+	return false
+
+
 ## A live swing meets the ball at its best moment: when the quality stops improving,
 ## or when the swing is about to run out, or the ball is about to leave the zone.
 func _check_contacts() -> void:
@@ -262,6 +334,11 @@ func _check_contacts() -> void:
 			continue
 		if p.swing != PlayerBody.Swing.NONE and p.ball_in_reach(ball.pos):
 			continue    # playing it: waiting for the best moment
+		# Players keep out of their own team's passes and sets: only a ball from the other side
+		# can hit someone by accident. (With faults on, own-team bounces turned into silly doubles
+		# and four-touch calls; a deliberate Z or X can still play any ball.)
+		if rules.possession_team == p.team:
+			continue
 		if p.body_hit(ball.pos, t.ball_radius):
 			_body_bounce(p)
 			return
@@ -274,6 +351,12 @@ func _apply_contact(p: PlayerBody, cq: Vector3) -> void:
 	var fast := clampf((absf(ball.vel.x) - t.fast_ball_threshold) / t.fast_ball_range, 0.0, 1.0)
 	cq.x *= 1.0 - t.fast_ball_penalty * fast
 	cq.x *= 1.0 - t.run_penalty * clampf(absf(p.vx) / t.run_speed, 0.0, 1.0)
+	if p.is_diving():
+		cq.x *= t.dive_quality
+	if p.swing == PlayerBody.Swing.Z:
+		# Defensa: good defenders control the ball better (the miss shrinks or grows).
+		var df := clampf(1.0 - float(p.profile.defensa - 5) * t.attr_defence, 0.5, 1.5)
+		cq.x = 1.0 - (1.0 - cq.x) * df
 	_last_fast = fast
 	var dir := float(p.facing)
 	var idx := rules.touch_index_for(p)
@@ -304,6 +387,10 @@ func _apply_contact(p: PlayerBody, cq: Vector3) -> void:
 		if travel == 0.0:
 			travel = dir
 		target.x += travel * e.x
+		if idx < 2:
+			# A botched pass or set goes tight or wide, but stays on our side.
+			var own_back := baseline(p.team) - dir * 20.0
+			target.x = clampf(target.x, minf(own_back, t.net_x - dir * 6.0), maxf(own_back, t.net_x - dir * 6.0))
 		apex *= 1.0 + e.y
 		v = BallBody.velocity_for_apex(t, ball.pos, target, apex)
 		ball.spin = -dir * 3.0
@@ -358,6 +445,21 @@ func _smash_velocity(p: PlayerBody, cq: Vector3) -> Vector2:
 			var score: float
 			if clear >= t.net_clearance:
 				score = minf(_dig_margin(p0, v, time, defenders), 40.0) - (tm - 1.0) * 60.0
+				# Hit over or past a block that's up (or will be when the ball gets there).
+				var tc := BallBody.time_for_x(t, p0, v, t.net_x) if before_net else -1.0
+				if tc > 0.0:
+					var cross := BallBody.height_at_x(t, p0, v, t.net_x)
+					for d in defenders:
+						if d.on_ground or absf(d.x - t.net_x) > t.block_range + 4.0:
+							continue
+						var dh: float = maxf(d.h + d.vh * tc - 0.5 * t.player_gravity * tc * tc, 0.0)
+						var top: float = dh + t.player_height + t.block_reach
+						if cross <= top + t.ball_radius and cross >= maxf(t.net_height, top - t.block_span) - t.ball_radius:
+							score -= 60.0
+				# Less skilled hitters guess at the open court.
+				var sk: AISkill = skills[p.team * 2 + p.slot]
+				if sk != null and sk.shot_choice < 1.0:
+					score += rng.randf_range(-1.0, 1.0) * (1.0 - sk.shot_choice) * 80.0
 			else:
 				score = -1000.0 + clear
 			if score > best_score:
@@ -366,6 +468,10 @@ func _smash_velocity(p: PlayerBody, cq: Vector3) -> Vector2:
 	var e := contact_error(cq)
 	var target := Vector2(chosen.x + dir * e.x, t.ball_radius)
 	var time2: float = chosen.y * (1.0 + (e.y + pow(1.0 - cq.x, t.error_curve) * t.apex_loss) * 0.6)
+	# Potència: a stronger hitter gets the same line in less time (faster ball), if it still clears.
+	var faster := time2 / PlayerBody.attr_scale(p.profile.potencia, t.attr_power)
+	if not before_net or BallBody.height_at_x(t, p0, BallBody.velocity_for_time(t, p0, target, faster), t.net_x) >= t.net_height + t.ball_radius + 1.0:
+		time2 = faster
 	return BallBody.velocity_for_time(t, p0, target, maxf(time2, 0.15))
 
 
@@ -387,7 +493,7 @@ func _dig_margin(p0: Vector2, v: Vector2, flight: float, defenders: Array) -> fl
 				# Too soon to react: only a ball straight into the body counts against the shot.
 				m = absf(bx - d.x) - (t.body_half_width + t.ball_radius + 4.0) if h < t.player_height + t.ball_radius + 4.0 else INF
 			else:
-				var run := (tt - t.ai_reaction_time) * t.run_speed * 0.8
+				var run: float = (tt - t.ai_reaction_time) * d.run_speed() * 0.8
 				m = absf(bx - d.x) - t.reach_x - run
 			margin = minf(margin, m)
 	return margin
@@ -419,7 +525,7 @@ func _body_bounce(p: PlayerBody) -> void:
 		side = 1.0 if rng.randf() < 0.5 else -1.0
 	ball.vel.x += side * rng.randf_range(0.5, 1.0) * t.body_scatter
 	ball.pos += n * 2.0
-	rules.on_touch(p)
+	rules.on_touch(p, false, true)
 	p.ignore_ball = 0.5
 	rally_contacts += 1
 	flight_time = 0.0

@@ -32,6 +32,9 @@ var buffered := Swing.NONE
 var buffer_left := 0.0
 var ignore_ball := 0.0
 var recovery := 0.0
+var net_bump := 0.0         ## speed at which this player ran into the net this step (0 if not)
+var dive_left := 0.0        ## time left in a dive (0 when not diving)
+var dive_dir := 0
 
 # For the view: the last action and how long ago it happened.
 var action := ""
@@ -44,6 +47,21 @@ func _init(tuning: Tuning, prof: CharacterProfile, team_idx: int, slot_idx: int)
 	team = team_idx
 	slot = slot_idx
 	facing = 1 if team == 0 else -1
+
+
+## Jump take-off speed after the Salt attribute.
+func jump_speed() -> float:
+	return t.jump_speed * attr_scale(profile.salt if profile else 5, t.attr_jump)
+
+
+## Run speed after the Velocitat attribute.
+func run_speed() -> float:
+	return t.run_speed * attr_scale(profile.velocitat if profile else 5, t.attr_run)
+
+
+## Attribute 1..10 to a multiplier around 1.0 (5 = 1.0); per_point is the change per point.
+static func attr_scale(value: int, per_point: float) -> float:
+	return 1.0 + float(value - 5) * per_point
 
 
 func min_x() -> float:
@@ -60,6 +78,8 @@ func max_x() -> float:
 
 func place(px: float) -> void:
 	x = clampf(px, min_x(), max_x())
+	dive_left = 0.0
+	dive_dir = 0
 	h = 0.0
 	vx = 0.0
 	vh = 0.0
@@ -83,23 +103,34 @@ func clear_intents() -> void:
 
 func step(dt: float, lo_x: float = -INF, hi_x: float = INF) -> void:
 	action_time += dt
+	net_bump = 0.0
 	ignore_ball = maxf(ignore_ball - dt, 0.0)
 	recovery = maxf(recovery - dt, 0.0)
 
+	# A dive: a burst along the sand, then a moment on the ground getting up.
+	if dive_left > 0.0:
+		dive_left -= dt
+		vx = float(dive_dir) * t.dive_speed * clampf(dive_left / t.dive_time + 0.3, 0.0, 1.0)
+		if dive_left <= 0.0:
+			dive_left = 0.0
+			vx = 0.0
+			recovery = t.dive_recovery
 	# Horizontal movement with acceleration, braking and some air control.
-	var move := in_move if recovery <= 0.0 else 0
-	var target_v := float(move) * t.run_speed
+	var move := in_move if recovery <= 0.0 and dive_left <= 0.0 else 0
+	var target_v := float(move) * run_speed()
 	var accel: float
 	if on_ground:
 		var speeding_up := move != 0 and (vx == 0.0 or signf(target_v) == signf(vx))
 		accel = t.ground_accel if speeding_up else t.ground_decel
 	else:
 		accel = t.air_accel
-	vx = move_toward(vx, target_v, accel * dt)
+	if dive_left <= 0.0:
+		vx = move_toward(vx, target_v, accel * dt)
 
 	# Jump.
-	if in_jump and on_ground and recovery <= 0.0:
-		vh = t.jump_speed
+	if in_jump and on_ground and recovery <= 0.0 and dive_left <= 0.0:
+		vh = jump_speed()
+		vx *= t.jump_carry       # the run-up turns into height: less drift into the net
 		on_ground = false
 		_set_action("jump")
 	if not on_ground:
@@ -115,10 +146,15 @@ func step(dt: float, lo_x: float = -INF, hi_x: float = INF) -> void:
 	x += vx * dt
 	var lo := maxf(min_x(), lo_x)
 	var hi := minf(max_x(), hi_x)
+	# A dive slides along the sand under the net: it stops there but isn't a net touch.
 	if x < lo:
+		if team == 1 and lo == min_x() and dive_left <= 0.0:
+			net_bump = -vx
 		x = lo
 		vx = maxf(vx, 0.0)
 	elif x > hi:
+		if team == 0 and hi == max_x() and dive_left <= 0.0:
+			net_bump = vx
 		x = hi
 		vx = minf(vx, 0.0)
 
@@ -145,6 +181,21 @@ func step(dt: float, lo_x: float = -INF, hi_x: float = INF) -> void:
 	clear_intents()
 
 
+func start_dive(direction: int) -> void:
+	dive_left = t.dive_time
+	dive_dir = direction
+	_set_action("dive")
+
+
+func is_diving() -> bool:
+	return dive_left > 0.0
+
+
+## Hands up at the net: in the air close enough to the net to block.
+func is_blocking() -> bool:
+	return not on_ground and absf(x - t.net_x) <= t.block_range
+
+
 func start_swing(kind: int) -> void:
 	swing = kind
 	swing_left = t.swing_time_z if kind == Swing.Z else t.swing_time_x
@@ -167,6 +218,8 @@ func _set_action(a: String) -> void:
 
 
 func sweet_spot(kind: int) -> Vector2:
+	if dive_left > 0.0:
+		return Vector2(x + dive_dir * 16.0, h + 8.0)
 	if kind == Swing.X:
 		return Vector2(x + facing * t.sweet_forward_x, h + t.sweet_height_x)
 	return Vector2(x + facing * t.sweet_forward_z, h + t.sweet_height_z)
@@ -174,6 +227,9 @@ func sweet_spot(kind: int) -> Vector2:
 
 func ball_in_reach(ball_pos: Vector2) -> bool:
 	var rel := ball_pos.y - h
+	if dive_left > 0.0:
+		var ahead := (ball_pos.x - x) * dive_dir
+		return ahead >= -6.0 and ahead <= t.dive_reach_x and rel >= -2.0 and rel <= t.dive_max_height
 	return absf(ball_pos.x - x) <= t.reach_x and rel >= t.reach_low and rel <= t.reach_high
 
 

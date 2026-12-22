@@ -4,7 +4,9 @@ extends SceneTree
 ## Exit code 0 when everything passes. Prints a short report with the AI match statistics.
 
 const DT := 1.0 / 60.0
-const PROFILE_IDS := ["roc", "teo", "rival_1", "rival_2"]
+## Equal attributes on both sides, so the AI matches test the rules and the AI, not the line-up.
+const PROFILE_IDS := ["roc", "roc", "roc", "roc"]
+const ALL_CHARACTERS := ["roc", "teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta", "bruce", "jess"]
 const AI_MATCHES := 24
 
 var t: Tuning
@@ -37,7 +39,13 @@ func _initialize() -> void:
 		"test_human_power_serve",
 		"test_human_bump_returns_ball",
 		"test_human_attack_loop",
+		"test_faults",
+		"test_net_touch",
+		"test_block",
+		"test_dive",
+		"test_teo_plays_balls_in_reach",
 		"test_ai_matches",
+		"test_ai_levels",
 		"test_catalan_text_renders",
 		"test_stages_and_sprites",
 	]
@@ -60,8 +68,12 @@ func check(cond: bool, msg: String) -> void:
 		print("      FAILED: " + msg)
 
 
+## A match as the game plays it: opponents at Normal; with a human Roc, his partner at the partner level.
 func new_sim(human: bool, seed_value: int) -> MatchSim:
-	return MatchSim.new(t, profiles, human, seed_value)
+	var sim := MatchSim.new(t, profiles, human, seed_value)
+	var normal: AISkill = load("res://data/difficulty/normal.tres")
+	sim.set_skills(load("res://data/difficulty/partner.tres") if human else normal, normal)
+	return sim
 
 
 # ------------------------------------------------------------------ assets
@@ -216,7 +228,7 @@ func test_landing_in_and_out() -> void:
 	r.start_rally()
 	r.on_serve(p_left)
 	r.on_touch(p_right)
-	r.on_touch(p_right)
+	r.on_touch(PlayerBody.new(t, profiles[3], 1, 1))
 	r.on_ball_landed(310.0)        # right team plays it out on its own side
 	check(r.score == [3, 1], "right team plays it out on its own side: point to the left team")
 	r.start_rally()
@@ -504,6 +516,7 @@ func test_ai_matches() -> void:
 	var long_overlaps := 0
 	var wins := [0, 0]
 	var shot_counts := {}
+	var reasons := {}
 	for m in AI_MATCHES:
 		var sim := new_sim(false, 1000 + m * 7)
 		var overlap_run := [0, 0]
@@ -517,7 +530,8 @@ func test_ai_matches() -> void:
 				st.own_body = st.get("own_body", 0) + 1
 			st.prev_team = p.team
 		)
-		sim.point_awarded.connect(func(_team, _reason, _x):
+		sim.point_awarded.connect(func(_team, reason, _x):
+			reasons[reason] = reasons.get(reason, 0) + 1
 			st.points = st.get("points", 0) + 1
 			st.max_time = maxf(st.get("max_time", 0.0), st.point_time)
 			st.point_time = 0.0
@@ -547,6 +561,7 @@ func test_ai_matches() -> void:
 						overlap_run[team] += 1
 						if overlap_run[team] == 60:
 							long_overlaps += 1
+							report.append("  long overlap: roles %s / %s at x=%.0f, ball (%.0f,%.0f)" % [sim.ais[team * 2].role, sim.ais[team * 2 + 1].role, a.x, sim.ball.pos.x, sim.ball.pos.y])
 					else:
 						overlap_run[team] = 0
 			prev_ball = sim.ball.pos
@@ -585,6 +600,215 @@ func test_ai_matches() -> void:
 	report.append("  body contacts %.0f%% of contacts (%.1f%% from the player's own team)"
 		% [body_share * 100, own_body_share * 100])
 	report.append("  shots: %s" % str(shot_counts))
+	report.append("  points by reason: %s" % str(reasons))
+	var pts := maxf(points, 1)
+	check(reasons.get(VolleyballRules.REASON_NET_TOUCH, 0) / pts < 0.03, "AI rarely touches the net (%d of %d points)" % [reasons.get(VolleyballRules.REASON_NET_TOUCH, 0), points])
+	var handling: int = reasons.get(VolleyballRules.REASON_DOUBLE, 0) + reasons.get(VolleyballRules.REASON_FOUR, 0)
+	check(handling / pts < 0.03, "AI rarely makes double or four-touch faults (%d of %d points)" % [handling, points])
+	check(reasons.get(VolleyballRules.REASON_SERVE, 0) / pts < 0.12, "serve faults are rare (%d of %d points)" % [reasons.get(VolleyballRules.REASON_SERVE, 0), points])
+
+
+# ------------------------------------------------------------------ faults, block, dive (Phase 2)
+
+func test_faults() -> void:
+	var roc := PlayerBody.new(t, profiles[0], 0, 0)
+	var teo := PlayerBody.new(t, profiles[1], 0, 1)
+	var opp := PlayerBody.new(t, profiles[2], 1, 0)
+	var opp2 := PlayerBody.new(t, profiles[3], 1, 1)
+	var r := VolleyballRules.new(t, 1)
+	r.start_rally()
+	r.on_serve(opp)
+	check(r.on_touch(roc) == "" and r.on_touch(roc) == VolleyballRules.REASON_DOUBLE and r.score == [0, 1],
+		"same player twice in a row: DOBLES, point to the other team")
+	r.start_rally()
+	r.on_serve(roc)
+	r.on_touch(opp, true)
+	check(r.on_touch(opp) == "" and r.touches == 2, "after a block the blocker may play the next ball (block counts as a touch)")
+	r.start_rally()
+	r.on_serve(roc)
+	r.on_touch(opp, false, true)
+	check(r.on_touch(opp) == "" and r.touches == 1, "a body bounce and the same player's touch are one action")
+	r.start_rally()
+	r.on_serve(roc)
+	r.on_touch(opp)
+	r.on_touch(opp2)
+	r.on_touch(opp)
+	var before: Array = r.score.duplicate()
+	check(r.on_touch(opp2) == VolleyballRules.REASON_FOUR and r.score[0] == before[0] + 1, "a fourth touch: QUATRE TOCS, point to the other team")
+	r.start_rally()
+	r.on_serve(roc)
+	before = r.score.duplicate()
+	r.on_ball_landed(t.court_right + 20.0)
+	check(r.score[1] == before[1] + 1, "serve lands out: point to the receivers")
+	var reasons := []
+	r.point_scored.connect(func(_team, reason): reasons.append(reason))
+	r.start_rally()
+	r.on_serve(roc)
+	r.on_ball_landed(t.net_x - 6.0)
+	r.start_rally()
+	r.on_serve(opp)
+	r.on_touch(opp2)
+	r.start_rally()
+	r.on_serve(roc)
+	r.on_ball_landed(t.net_x + 40.0)
+	check(reasons == [VolleyballRules.REASON_SERVE, VolleyballRules.REASON_SERVE, VolleyballRules.REASON_IN],
+		"serve into the net or touched by the server's partner is FALTA DE SERVEI; a serve landing in is an ace (%s)" % [reasons])
+	# Every call has its Catalan text.
+	for reason in [VolleyballRules.REASON_DOUBLE, VolleyballRules.REASON_FOUR, VolleyballRules.REASON_NET_TOUCH, VolleyballRules.REASON_SERVE, "bloqueig"]:
+		check(Txt.get_text("call_" + reason) != "call_" + reason, "call text for %s" % reason)
+
+
+## Puts a sim into a rally with the ball last played by `team`, AIs off, so a test can stage a moment.
+func _staged_sim(team: int) -> MatchSim:
+	var sim := new_sim(true, 5)
+	sim.ais = [null, null, null, null]
+	sim.server = sim.player(team, 0)
+	sim.serve(false)
+	sim.rules.serve_in_flight = false
+	sim.rules.possession_team = team
+	sim.rules.touches = 1
+	sim.rules.last_toucher = sim.player(team, 1)
+	return sim
+
+
+func test_net_touch() -> void:
+	var sim := _staged_sim(1)
+	var roc := sim.player(0, 0)
+	roc.place(roc.max_x() - 4.0)
+	var reasons := []
+	sim.point_awarded.connect(func(_team, reason, _x): reasons.append(reason))
+	for k in 20:
+		roc.in_move = 1
+		sim.step()
+	check(reasons == [VolleyballRules.REASON_NET_TOUCH] and sim.rules.score[1] == 1, "running into the net: TOC DE XARXA (%s)" % [reasons])
+	sim = _staged_sim(1)
+	roc = sim.player(0, 0)
+	roc.place(roc.max_x() - 30.0)
+	reasons.clear()
+	sim.point_awarded.connect(func(_team, reason, _x): reasons.append(reason))
+	for k in 40:
+		roc.in_move = 1 if roc.max_x() - roc.x > 12.0 else 0
+		sim.step()
+	check(reasons.is_empty(), "stopping short of the net is fine")
+
+
+func test_block() -> void:
+	for case in ["stuff", "tip"]:
+		var sim := _staged_sim(1)
+		var roc := sim.player(0, 0)
+		roc.place(t.net_x - 8.0)
+		roc.on_ground = false
+		roc.h = 30.0
+		var top := roc.h + t.player_height + t.block_reach
+		sim.ball.pos = Vector2(t.net_x + 20.0, top - 14.0 if case == "stuff" else top - 1.0)
+		sim.ball.vel = Vector2(-320.0, -40.0)
+		sim._recompute_path()
+		var shots := []
+		sim.contact_made.connect(func(p, shot, _q): shots.append([p, shot]))
+		for k in 6:
+			roc.vh = 0.0
+			sim.step()
+		var blocked: bool = shots.size() == 1 and shots[0][0] == roc and shots[0][1] == "block"
+		check(blocked and sim.rules.possession_team == 0 and sim.rules.touches == 1 and sim.rules.last_was_block,
+			"%s block: Roc's hands at the net block the smash, counting as a touch" % case)
+		if case == "stuff":
+			check(sim.ball.vel.x > 0.0 and sim.ball.vel.y < 0.0, "stuff block sends the ball back down on the attackers' side")
+		else:
+			check(sim.ball.vel.x < 0.0 and sim.ball.vel.y > 0.0, "fingertip block pops the ball up on Roc's side")
+
+
+func test_dive() -> void:
+	var sim := _staged_sim(1)
+	var roc := sim.player(0, 0)
+	roc.place(100.0)
+	sim.ball.pos = Vector2(100.0 - t.reach_x - 14.0, 26.0)
+	sim.ball.vel = Vector2(-10.0, -60.0)
+	sim._recompute_path()
+	var shots := []
+	sim.contact_made.connect(func(p, shot, _q): shots.append([p, shot]))
+	roc.in_z = true
+	var dived := false
+	for k in 30:
+		sim.step()
+		dived = dived or roc.is_diving()
+		if not shots.is_empty():
+			break
+	check(dived and shots.size() == 1 and shots[0][0] == roc and shots[0][1] == "pass", "Z on a low ball out of reach: Roc dives and digs it")
+	for k in 30:
+		sim.step()
+	check(roc.recovery > 0.0 or roc.action == "land" or not roc.is_diving(), "after the dive Roc needs a moment to get up")
+	var sim2 := _staged_sim(1)
+	var roc2 := sim2.player(0, 0)
+	roc2.place(100.0)
+	sim2.ball.pos = Vector2(100.0 - t.reach_x - 14.0, 80.0)
+	sim2.ball.vel = Vector2(0.0, -10.0)
+	roc2.in_z = true
+	sim2.step()
+	check(not roc2.is_diving(), "no dive for a high ball")
+
+
+func test_teo_plays_balls_in_reach() -> void:
+	# Castro's bug (22 Dec): Teo stood still under balls he could play, leaving them to Roc.
+	# Roc (human) plays only balls that come into his reach; count lost points where the ball
+	# passed through Teo's reach first while he was allowed to play it.
+	var teo_prof: CharacterProfile = load("res://data/characters/teo.tres")
+	var missed := 0
+	var lost := 0
+	for seed_value in range(1, 7):
+		var profs := [profiles[0], teo_prof, profiles[2], profiles[3]]
+		var sim := MatchSim.new(t, profs, true, seed_value, 1)
+		sim.set_skills(load("res://data/difficulty/partner.tres"), load("res://data/difficulty/normal.tres"))
+		var teo := sim.players[1]
+		var roc := sim.players[0]
+		var st := {"inreach": 0}
+		sim.contact_made.connect(func(_p, _s, _q): st.inreach = 0)
+		sim.point_awarded.connect(func(team, _r, _x):
+			if team == 1:
+				st.lost = st.get("lost", 0) + 1
+				if st.inreach >= 3:
+					st.missed = st.get("missed", 0) + 1
+			st.inreach = 0)
+		for i in 60 * 90:
+			roc.clear_intents()
+			if sim.state == MatchSim.State.RALLY and roc.ball_in_reach(sim.ball.pos) and sim.ball.vel.y < 0.0:
+				roc.in_z = true
+			if sim.state == MatchSim.State.SERVE and sim.server == roc and sim.state_time > 0.5:
+				roc.in_z = true
+			sim.step()
+			if sim.state == MatchSim.State.RALLY:
+				var r := sim.rules
+				var allowed := r.last_toucher != teo and (r.possession_team != 0 or r.touches < 3)
+				if allowed and sim.ball.pos.x < t.net_x and teo.ball_in_reach(sim.ball.pos) and teo.ignore_ball <= 0.0:
+					st.inreach += 1
+			if sim.state == MatchSim.State.OVER:
+				break
+		missed += st.get("missed", 0)
+		lost += st.get("lost", 0)
+	# Before the fix: 22 of about 90 lost points in this setup.
+	check(missed <= 3, "Teo plays the balls that come into his reach (%d of %d lost points had the ball pass him)" % [missed, lost])
+
+
+func test_ai_levels() -> void:
+	# The brief: higher levels must beat lower ones over many matches, so levels really differ.
+	var lv := {}
+	for n in ["facil", "normal", "dificil", "partner"]:
+		lv[n] = load("res://data/difficulty/%s.tres" % n)
+		check(lv[n] is AISkill and Txt.get_text(lv[n].name_key) != lv[n].name_key, "level %s loads and has a name" % n)
+	for pr in [["normal", "facil"], ["dificil", "normal"]]:
+		var wins := 0
+		var n := 6
+		for m in n:
+			var sim := MatchSim.new(t, profiles, false, 700 + m * 17)
+			var hi_left := m % 2 == 0
+			sim.set_skills(lv[pr[0]] if hi_left else lv[pr[1]], lv[pr[1]] if hi_left else lv[pr[0]])
+			for k in 60 * 60 * 15:
+				sim.step()
+				if sim.state == MatchSim.State.OVER:
+					break
+			if sim.winner == (0 if hi_left else 1):
+				wins += 1
+		check(wins >= n - 1, "%s beats %s (%d of %d matches, sides swapped)" % [pr[0], pr[1], wins, n])
+		report.append("Levels: %s beat %s in %d of %d" % [pr[0], pr[1], wins, n])
 
 
 # ------------------------------------------------------------------ text
@@ -633,12 +857,18 @@ func test_stages_and_sprites() -> void:
 		check(stage_list[0].surface == "grass", "Puiggròs is a grass court")
 		check(_close(stage_list[1].ball_color, Color("ff4fa3")), "El Masnou has the pink ball")
 		check(stage_list[4].opponent_sunglasses, "Melbourne opponents wear sunglasses")
+		var names := []
+		for st in stage_list:
+			names.append("%s i %s" % [st.opponent_1.display_name, st.opponent_2.display_name])
+		check(names == ["LAIA i PAU", "RIBA i LAURA", "BEP i AINA", "POL i MARTA", "BRUCE i JESS"], "each stage has its pair: %s" % [names])
 	# Every character's sprite set has every frame the match screen draws, and paints cleanly.
-	for prof in profiles:
+	for id in ALL_CHARACTERS:
+		var prof: CharacterProfile = load("res://data/characters/%s.tres" % id)
+		check(prof.display_name != "" and prof.velocitat + prof.salt + prof.potencia + prof.defensa >= 18, "%s has a name and attributes" % id)
 		check(prof.hair_ramp.size() == 4 and prof.skin_ramp.size() == 4 and prof.kit_ramp.size() == 3
 			and prof.trim_ramp.size() == 2, "%s has colour ramps" % prof.id)
 		for set_name in [prof.sprite_set, prof.sprite_set + "_shades"]:
-			if set_name == "roc_shades" or set_name == "teo_shades":
+			if set_name == "roc_shades":
 				continue
 			var frames := SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
 				"kit": prof.kit_ramp, "trim": prof.trim_ramp})
@@ -651,7 +881,7 @@ func test_stages_and_sprites() -> void:
 				var height: int = frames["idle"]["ay"] + 1
 				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
 	# Every pixel label in every set is a known colour slot.
-	for set_name in ["roc", "teo", "rival_buzz", "rival_ginger", "rival_buzz_shades", "rival_ginger_shades"]:
+	for set_name in ["roc", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades"]:
 		var s := SpritePainter.load_set(set_name)
 		var n: int = s["labels"].size()
 		var bad := 0

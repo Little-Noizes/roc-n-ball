@@ -241,3 +241,17 @@ static func height_at_x(tn: Tuning, p0: Vector2, v: Vector2, x: float) -> float:
 	time = -log(arg) / k
 	var gk := g / k
 	return p0.y + (v.y + gk) * (1.0 - exp(-k * time)) / k - gk * time
+
+
+## Time for the ball to reach screen x, or -1 if it never gets there.
+static func time_for_x(tn: Tuning, p0: Vector2, v: Vector2, x: float) -> float:
+	var dx := x - p0.x
+	if v.x == 0.0 or signf(dx) != signf(v.x):
+		return -1.0
+	var k := tn.air_drag
+	if k < 0.0001:
+		return dx / v.x
+	var arg := 1.0 - k * dx / v.x
+	if arg <= 0.0:
+		return -1.0
+	return -log(arg) / k

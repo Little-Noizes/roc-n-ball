@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="AISkill" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/data/ai_skill.gd" id="1_skill"]
+
+[resource]
+script = ExtResource("1_skill")
+id = "partner"
+name_key = "level_partner"
+reaction = 0.18
+read_error = 3.5
+press_early = 12.0
+press_late = 2.0
+block_chance = 0.4
+block_delay = 0.07
+block_timing_error = 0.06
+dive_chance = 0.6
+shot_choice = 1.0
+power_serve_chance = 0.3

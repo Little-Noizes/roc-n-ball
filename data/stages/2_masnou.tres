@@ -1,6 +1,8 @@
-[gd_resource type="Resource" script_class="StageData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="StageData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/data/stage_data.gd" id="1_stage"]
+[ext_resource type="Resource" path="res://data/characters/riba.tres" id="3_opp1"]
+[ext_resource type="Resource" path="res://data/characters/laura.tres" id="4_opp2"]
 [ext_resource type="Texture2D" path="res://assets/backgrounds/concept/masnou.png" id="2_bg"]
 
 [resource]
@@ -14,3 +16,5 @@ surface = "sand"
 opponent_kit = PackedColorArray(1.000, 0.902, 0.376, 1, 0.941, 0.745, 0.118, 1, 0.659, 0.463, 0.039, 1)
 opponent_trim = PackedColorArray(0.871, 0.188, 0.157, 1, 0.549, 0.094, 0.078, 1)
 opponent_sunglasses = false
+opponent_1 = ExtResource("3_opp1")
+opponent_2 = ExtResource("4_opp2")

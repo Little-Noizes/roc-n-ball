@@ -8,7 +8,7 @@ extends RefCounted
 const INK := Color8(26, 16, 16)
 ## Frames every set must have (the poses the match screen draws).
 const REQUIRED_FRAMES := ["idle", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7",
-	"bump", "set", "jump_hit", "spike"]
+	"bump", "set", "jump_hit", "spike", "dive", "celebrate"]
 
 static var _sets := {}
 

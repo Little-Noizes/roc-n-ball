@@ -3,14 +3,14 @@ extends RefCounted
 ## Computer player. Drives a PlayerBody through the same intents as the keyboard:
 ## move, jump, Z, X. No cheating: it reads the predicted flight (which the player can read from
 ## the ball and its shadow), reacts after a delay and times its presses with some error.
-## Phase 1 has one competent level; Phase 2 turns these numbers into Fàcil / Normal / Difícil.
+## How well it plays comes from an AISkill (data/difficulty/): Fàcil, Normal, Difícil, and Teo's partner level.
 
 var sim: MatchSim
 var me: PlayerBody
 var t: Tuning
 var rng := RandomNumberGenerator.new()
 
-# Skill parameters (Phase 2 moves these to data/difficulty/).
+var skill: AISkill
 var reaction := 0.2         ## seconds before it reacts to a new flight
 var press_early := 18.0     ## px: latest-to-earliest spread of its press around the sweet spot
 var press_late := 3.0
@@ -23,8 +23,12 @@ var role := ""
 var target_x := 0.0
 var press_offset := 0.0
 var plan_tick := -1         ## path_tick the current plan was made for
+var replan_at := 0          ## tick of the next re-plan on the same flight
 var jump_at := -1           ## path index at which to jump, for an attack
 var _serve_setup_tick := -1
+var will_block := false     ## decided once per flight: go up to block this attack?
+var will_dive := false      ## decided once per flight: dive if the ball gets away?
+var block_jump_at := -1     ## tick to jump for the block
 
 
 func _init(s: MatchSim, p: PlayerBody, seed_value: int) -> void:
@@ -34,6 +38,13 @@ func _init(s: MatchSim, p: PlayerBody, seed_value: int) -> void:
 	rng.seed = seed_value
 	target_x = p.x
 	reaction = t.ai_reaction_time
+
+
+func apply_skill(s: AISkill) -> void:
+	skill = s
+	reaction = s.reaction
+	press_early = s.press_early
+	press_late = s.press_late
 
 
 func think(_dt: float) -> void:
@@ -48,7 +59,14 @@ func think(_dt: float) -> void:
 			var age := sim.path_now() * MatchSim.DT
 			if plan_tick != sim.path_tick and age >= reaction:
 				plan_tick = sim.path_tick
+				_new_flight()
 				_plan()
+				replan_at = sim.tick + REPLAN_TICKS
+			elif plan_tick == sim.path_tick and sim.tick >= replan_at and sim.rules.possession_team != me.team:
+				# Same incoming flight: look again, as a real player keeps watching (who is going for it?).
+				# Our own touches stay committed (an attacker mid run-up must not change his mind).
+				_plan()
+				replan_at = sim.tick + REPLAN_TICKS
 			_execute()
 		_:
 			role = ""
@@ -62,22 +80,38 @@ func _my_side(x: float) -> bool:
 	return sim.is_on_side(x, me.team)
 
 
+const REPLAN_TICKS := 6
+
+
+## Random draws once per flight, so re-planning on the same flight doesn't twitch.
+func _new_flight() -> void:
+	press_offset = rng.randf_range(-press_late, press_early)
+	base_jitter = rng.randf_range(-6.0, 6.0)
+	# Misread the flight a little, more for fast balls.
+	var re := skill.read_error if skill else t.ai_read_error
+	read_error = rng.randf_range(-1.0, 1.0) * re * sim.ball.vel.length() / 100.0
+	will_block = rng.randf() < (skill.block_chance if skill else 0.0)
+	will_dive = rng.randf() < (skill.dive_chance if skill else 0.0)
+	block_jump_at = -1
+
+
 func _plan() -> void:
 	var r := sim.rules
 	var mate := sim.mate_of(me)
 	var dir := float(me.facing)
 	jump_at = -1
-	press_offset = rng.randf_range(-press_late, press_early)
-	base_jitter = rng.randf_range(-6.0, 6.0)
 	fall_x = _fall_x()
-	# Misread the flight a little, more for fast balls.
-	read_error = rng.randf_range(-1.0, 1.0) * t.ai_read_error * sim.ball.vel.length() / 100.0
 	var land := sim.path_land_index
 	var lands_here := land >= 0 and _my_side(sim.path[land].x)
 
 	if r.possession_team != me.team:
 		# The ball comes from the other team.
 		if not lands_here:
+			# They've set: an attack is coming. The front player goes up to block if this level does.
+			if r.touches == 2 and will_block and _am_front() and land >= 0 and absf(sim.path[land].x - t.net_x) < 70.0:
+				role = "block"
+				target_x = t.net_x - dir * (t.player_half_width + 4.0)
+				return
 			_base()
 			return
 		var lx := sim.path[land].x
@@ -88,8 +122,13 @@ func _plan() -> void:
 		var i := _intercept(t.sweet_height_z)
 		var ix := sim.path[i].x
 		var recv_x := ix - dir * t.sweet_forward_z
-		if _i_take_it(ix, mate):
+		if _i_take_it(i, mate):
 			role = "receive"
+			# Meet it at chest height if there's time; otherwise wherever it can first be played.
+			if not _can_reach(me, i, 0.0):
+				var e := _earliest_play(me, 0.0)
+				if e >= 0:
+					recv_x = sim.path[e].x - dir * t.sweet_forward_z
 			target_x = recv_x
 		else:
 			# Go where the pass will come down, clear of the receiver.
@@ -123,13 +162,14 @@ func _plan() -> void:
 		role = "cover"
 		target_x = t.net_x - dir * 80.0
 		return
-	var jump_h := t.jump_speed * t.jump_speed / (2.0 * t.player_gravity)
+	var js := me.jump_speed()
+	var jump_h := js * js / (2.0 * t.player_gravity)
 	var ia := _intercept(jump_h + t.sweet_height_x, 56.0)
-	var t_up := int(round(t.jump_speed / t.player_gravity / MatchSim.DT))
+	var t_up := int(round(js / t.player_gravity / MatchSim.DT))
 	if ia >= 0:
 		var ax := sim.path[ia].x
 		var ticks_left := ia - sim.path_now()
-		var run_time := absf(ax - me.x) / t.run_speed
+		var run_time := absf(ax - me.x) / me.run_speed()
 		if ticks_left >= t_up - 4 and run_time <= ticks_left * MatchSim.DT + 0.1:
 			role = "attack"
 			target_x = ax - dir * t.sweet_forward_x
@@ -154,6 +194,12 @@ func _clear_of(want: float, mate_x: float, ball_x: float) -> float:
 	return back
 
 
+## Am I the one nearer the net (the blocker), with my partner deeper?
+func _am_front() -> bool:
+	var mate := sim.mate_of(me)
+	return absf(me.x - t.net_x) < absf(mate.x - t.net_x) or (absf(me.x - mate.x) < 1.0 and me.slot == 0)
+
+
 ## Defensive base: one player near the net, one deep.
 func _base() -> void:
 	if role != "leave":
@@ -164,7 +210,10 @@ func _base() -> void:
 	var front := t.net_x - dir * 54.0
 	var back := t.net_x - dir * 100.0
 	var me_front: bool
-	if mate.is_human:
+	var mate_ai: PlayerAI = sim.ais[mate.team * 2 + mate.slot]
+	if mate_ai != null and mate_ai.role == "block":
+		me_front = false        # partner is blocking: I cover deep
+	elif mate.is_human:
 		me_front = absf(mate.x - front) > absf(mate.x - back)
 	else:
 		var dm := absf(me.x - front)
@@ -204,25 +253,71 @@ func _nearest_line(x: float) -> float:
 	return t.court_left if absf(x - t.court_left) < absf(x - t.court_right) else t.court_right
 
 
-## Who takes the first touch. The human gets priority unless I'm clearly closer.
-func _i_take_it(ix: float, mate: PlayerBody) -> bool:
-	var dm := absf(me.x - ix)
-	var dmate := absf(mate.x - ix)
+## Who takes the first touch: whoever can play it first. A human partner keeps priority when he
+## can get there about as soon as I can, but if he isn't going to make it, I take it
+## (re-checked every few ticks, so a partner who stands still doesn't leave the ball to drop).
+func _i_take_it(i_chest: int, mate: PlayerBody) -> bool:
+	var mine := _earliest_play(me, 0.0)
+	if mine < 0:
+		return false
 	if mate.is_human:
-		return dm + 14.0 < dmate
-	if absf(dm - dmate) <= 1.0:
-		return me.slot == 0
-	return dm < dmate
+		var his := _earliest_play(mate, 0.0)
+		if his < 0:
+			return true
+		if mate.swing != PlayerBody.Swing.NONE and mate.ball_in_reach(sim.ball.pos):
+			return false
+		# He's under it at chest height, or running for it and will get there about as soon: his ball.
+		var spot := sim.path[i_chest].x - mate.facing * t.sweet_forward_z
+		# (Unless it comes past me well before it gets to him: then it's mine, first come first served.)
+		if _can_reach(mate, i_chest, 0.0) and absf(mate.x - spot) < 10.0 and mine + 10 >= i_chest:
+			return false
+		var going := absf(mate.vx) > 30.0 and signf(mate.vx) == signf(sim.path[his].x - mate.x)
+		return not (going and his <= mine + 6)
+	var his_ai := _earliest_play(mate, 0.0)
+	if his_ai < 0:
+		return true
+	if mine == his_ai:
+		var dm := absf(me.x - sim.path[i_chest].x)
+		var dmate := absf(mate.x - sim.path[i_chest].x)
+		if absf(dm - dmate) <= 1.0:
+			return me.slot == 0
+		return dm < dmate
+	return mine < his_ai
+
+
+## Can player p be in place to play the ball at path index i, reacting after `react` seconds?
+func _can_reach(p: PlayerBody, i: int, react: float) -> bool:
+	if i < 0 or i >= sim.path.size():
+		return false
+	var bp := sim.path[i]
+	var spot := bp.x - p.facing * t.sweet_forward_z
+	var dist := maxf(absf(spot - p.x) - (t.reach_x - t.sweet_forward_z - 2.0), 0.0)
+	var time := float(i - sim.path_now()) * MatchSim.DT - react
+	return time >= 0.0 and dist <= p.run_speed() * time
+
+
+## First path index from now where p could play the ball on our side (in reach, any playable height).
+func _earliest_play(p: PlayerBody, react: float) -> int:
+	var start := maxi(sim.path_now(), 1)
+	for i in range(start, sim.path.size()):
+		var bp := sim.path[i]
+		if not sim.is_on_side(bp.x, p.team):
+			continue
+		if bp.y < t.reach_low + 2.0 or bp.y > t.reach_high - 4.0:
+			continue
+		if _can_reach(p, i, react):
+			return i
+	return -1
 
 
 func _i_give_way(mate: PlayerBody) -> bool:
-	var me_playing := role in ["receive", "set", "return", "attack"]
+	var me_playing := role in ["receive", "set", "return", "attack", "block"]
 	if me_playing:
 		return false
 	if mate.is_human:
 		return true
 	var mate_ai: PlayerAI = sim.ais[mate.team * 2 + mate.slot]
-	var mate_playing := mate_ai != null and mate_ai.role in ["receive", "set", "return", "attack"]
+	var mate_playing := mate_ai != null and mate_ai.role in ["receive", "set", "return", "attack", "block"]
 	return mate_playing or me.slot == 1
 
 
@@ -244,9 +339,29 @@ func _execute() -> void:
 				me.in_z = true
 				return
 	match role:
+		"block":
+			if block_jump_at < 0:
+				for o in [sim.player(1 - me.team, 0), sim.player(1 - me.team, 1)]:
+					if not o.on_ground and absf(o.x - t.net_x) < 60.0 and o.vh > 0.0:
+						var delay := skill.block_delay + rng.randf_range(-1.0, 1.0) * skill.block_timing_error
+						block_jump_at = sim.tick + maxi(0, int(round(delay / MatchSim.DT)))
+			elif sim.tick >= block_jump_at and me.on_ground and absf(me.x - t.net_x) <= t.block_range:
+				me.in_jump = true
+				block_jump_at = sim.tick + 100000
 		"receive", "set", "return":
-			if me.ball_in_reach(ball.pos) and ball.pos.y - me.h <= t.sweet_height_z + press_offset:
-				me.in_z = true
+			# Dive for a low ball that's getting away.
+			if will_dive and not me.ball_in_reach(ball.pos) and ball.vel.y < 0.0 and sim.is_on_side(ball.pos.x, me.team):
+				var dist := absf(ball.pos.x - me.x)
+				if ball.pos.y - me.h < 22.0 and dist > t.reach_x - 4.0 and dist <= t.reach_x + t.dive_reach_x - 4.0:
+					me.in_z = true
+					return
+			if me.ball_in_reach(ball.pos):
+				# A ball from the other side flying past me: play it before it's gone
+				# (not a ball rising past me, which will come back down).
+				var passing := role == "receive" and ball.vel.y <= 40.0 \
+					and not me.ball_in_reach(ball.pos + ball.vel * (4.0 * MatchSim.DT))
+				if ball.pos.y - me.h <= t.sweet_height_z + press_offset or passing:
+					me.in_z = true
 		"attack":
 			if jump_at >= 0 and sim.path_now() >= jump_at and me.on_ground:
 				me.in_jump = true
@@ -261,7 +376,7 @@ func _execute() -> void:
 
 func _drive() -> void:
 	# Off the ball, keep out from under it.
-	if not role in ["receive", "set", "return", "attack"] and not is_nan(fall_x) and absf(target_x - fall_x) < 15.0:
+	if not role in ["receive", "set", "return", "attack", "block"] and not is_nan(fall_x) and absf(target_x - fall_x) < 15.0:
 		var side := signf(target_x - fall_x)
 		if side == 0.0:
 			side = -float(me.facing)
@@ -281,8 +396,22 @@ func _drive() -> void:
 		target_x = clampf(mate_target + away * 16.0, me.min_x(), me.max_x())
 		if absf(target_x - mate_target) < 14.0:
 			target_x = mate_target - away * 16.0
+	# In the air at the net: don't drift into it.
+	if not me.on_ground and absf(me.x - t.net_x) < t.block_range + 8.0:
+		var towards_net := signf(t.net_x - me.x)
+		if signf(target_x - me.x) == towards_net:
+			me.in_move = 0
+			return
 	var aim := target_x + (read_error if role in ["receive", "set", "return"] else 0.0)
+	# Never plan to run into the net (that's a fault): stop a few pixels short of it.
+	aim = clampf(aim, me.min_x() + 3.0, me.max_x() - 3.0)
 	var dx := aim - me.x
+	# Brake in time not to run into the net.
+	var to_net := (me.max_x() - me.x) if me.team == 0 else (me.x - me.min_x())
+	var v_net := me.vx * float(me.facing)
+	if me.on_ground and v_net > 0.0 and v_net * v_net / (2.0 * t.ground_decel) >= to_net - 3.0:
+		me.in_move = 0
+		return
 	if absf(dx) <= move_slack:
 		me.in_move = 0
 		return

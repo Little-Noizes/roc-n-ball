@@ -168,6 +168,7 @@ FRAMES = {
  'bump': ('side', (15, 6), []), 'set': ('front', (8, 12), [(0, 0, 5, 20), (14, 0, 18, 20), (4, 0, 15, 5)]), 'jump_hit': ('side', (13, 7), [(0, 7, 8, 12)]),
  'spike': ('side', (11, 8), [(15, 0, 30, 12)]), 'windup': ('side', (16, 8), [(0, 3, 9, 11)]), 'ready': ('side', (13, 8), []),
  'celebrate': ('side', (15, 8), [(0, 0, 5, 11), (0, 8, 10, 11)]),
+ 'dive': ('side', (28, 6), [(18, 10, 41, 20)]),
 }
 
 def restyle(lab, labels, frame, style, sunglasses=False):

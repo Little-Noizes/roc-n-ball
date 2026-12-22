@@ -2,15 +2,14 @@ extends Node2D
 ## Match screen. Runs a MatchSim at 60 Hz, feeds it Roc's keys and draws it on the 320 x 240 pixel grid.
 ## Visual preview (22 Dec): the five stages use stand-in backgrounds made from Castro's concepts, and the
 ## players are sprites cut from Castro's Roc sheet (one body, each character with their own head and colours).
-## Keys 1 to 5 switch stage and restart the match. Phase 4 replaces the stand-in art.
+## Keys 1 to 5 switch stage and restart the match; Tab cycles the opponents' level (Fàcil, Normal, Difícil).
+## Phase 3 replaces both with the tournament menus; Phase 4 replaces the stand-in art.
 
 const TUNING: Tuning = preload("res://data/tuning.tres")
 const FONT: Font = preload("res://assets/fonts/roc_font.fnt")
 const PROFILE_PATHS := [
 	"res://data/characters/roc.tres",
 	"res://data/characters/teo.tres",
-	"res://data/characters/rival_1.tres",
-	"res://data/characters/rival_2.tres",
 ]
 ## Tournament order (brief, 22 Dec): Puiggròs, El Masnou, Menorca, Barceloneta, then the secret final.
 const STAGE_PATHS := [
@@ -51,11 +50,20 @@ var stage: StageData
 var sprites: Array = [{}, {}, {}, {}]
 ## Distance each player has run, to step the run cycle with the feet rather than the clock.
 var run_dist := [0.0, 0.0, 0.0, 0.0]
+## Opponents' level (Teo always plays at the partner level). Normal is Phase 1's AI, as Castro asked.
+const LEVEL_PATHS := ["res://data/difficulty/facil.tres", "res://data/difficulty/normal.tres", "res://data/difficulty/dificil.tres"]
+var levels: Array = []
+var level_index := 1
+var partner_skill: AISkill
 
 
 func _ready() -> void:
 	profiles.clear()
 	stages.clear()
+	levels.clear()
+	for path in LEVEL_PATHS:
+		levels.append(load(path))
+	partner_skill = load("res://data/difficulty/partner.tres")
 	for path in PROFILE_PATHS:
 		profiles.append(load(path))
 	for path in STAGE_PATHS:
@@ -71,6 +79,9 @@ func _ready() -> void:
 func set_stage(index: int) -> void:
 	stage = stages[index]
 	ball_color = stage.ball_color
+	profiles.resize(2)
+	profiles.append(stage.opponent_1)
+	profiles.append(stage.opponent_2)
 	for i in profiles.size():
 		var prof: CharacterProfile = profiles[i]
 		var opponent := i >= 2
@@ -92,8 +103,15 @@ func new_match() -> void:
 	for a in args:
 		if a.begins_with("--seed="):
 			seed_value = int(a.get_slice("=", 1))
-	sim = MatchSim.new(t, profiles, not demo, seed_value)
+	# --short: first to 3, to check the result screen quickly.
+	var tn := t
+	if "--short" in args:
+		tn = t.duplicate()
+		tn.points_to_win = 3
+	sim = MatchSim.new(tn, profiles, not demo, seed_value)
+	sim.set_skills(levels[level_index] if demo else partner_skill, levels[level_index])
 	sim.point_awarded.connect(_on_point)
+	sim.contact_made.connect(_on_contact)
 	sim.serve_waiting.connect(_on_serve_waiting)
 	paused = false
 	banner = ""
@@ -116,6 +134,9 @@ func _unhandled_input(event: InputEvent) -> void:
 		paused = not paused
 	elif event.is_action_pressed("confirm") and sim.state == MatchSim.State.OVER:
 		new_match()
+	elif event.is_action_pressed("level"):
+		level_index = (level_index + 1) % levels.size()
+		new_match()
 	else:
 		for i in stages.size():
 			if event.is_action_pressed("stage_%d" % (i + 1)):
@@ -135,7 +156,9 @@ func _on_point(team: int, reason: String, land_x: float) -> void:
 	land_mark_x = land_x
 	land_mark_in = reason == VolleyballRules.REASON_IN
 	var landed_on_hitter_side := sim.rules.possession_team >= 0 and sim.is_on_side(land_x, sim.rules.possession_team)
-	if reason == VolleyballRules.REASON_OUT:
+	if reason in [VolleyballRules.REASON_DOUBLE, VolleyballRules.REASON_FOUR, VolleyballRules.REASON_NET_TOUCH, VolleyballRules.REASON_SERVE]:
+		banner = Txt.get_text("call_" + reason)
+	elif reason == VolleyballRules.REASON_OUT:
 		banner = Txt.get_text("out")
 	elif sim.touched_net_since_contact and landed_on_hitter_side:
 		banner = Txt.get_text("net")
@@ -143,6 +166,13 @@ func _on_point(team: int, reason: String, land_x: float) -> void:
 		banner = Txt.get_text("point")
 	banner_color = GOLD if team == 0 else Color("ff7060")
 	banner_time = t.point_pause
+
+
+func _on_contact(_p: PlayerBody, shot: String, _q: float) -> void:
+	if shot == "block":
+		banner = Txt.get_text("call_bloqueig")
+		banner_color = Color.WHITE
+		banner_time = 0.8
 
 
 func _on_serve_waiting(_server: PlayerBody) -> void:
@@ -306,6 +336,12 @@ func _px_line(a: Vector2, b: Vector2, c: Color, thick: int = 2) -> void:
 
 
 func _pose(p: PlayerBody) -> String:
+	if sim.state == MatchSim.State.OVER and p.team == sim.winner:
+		return "celebrate"
+	if p.is_diving() or (p.action == "dive" and p.recovery > 0.0):
+		return "dive"
+	if p.is_blocking() and p.action_time >= 0.25:
+		return "block"
 	if p.action_time < 0.25:
 		match p.action:
 			"set":
@@ -332,8 +368,12 @@ func _frame_for(p: PlayerBody, i: int, pose: String) -> String:
 			return "run%d" % (int(run_dist[i] / 8.0) % 8)
 		"bump":
 			return "bump"
-		"set":
+		"set", "block":
 			return "set"
+		"dive":
+			return "dive"
+		"celebrate":
+			return "celebrate"
 		"smash":
 			return "spike"
 		"jump":
@@ -353,6 +393,8 @@ func _draw_player(p: PlayerBody) -> void:
 	var face := p.facing
 	if pose == "run":
 		face = 1 if p.vx > 0.0 else -1
+	elif pose == "dive" and p.dive_dir != 0:
+		face = p.dive_dir
 	var bx := floorf(p.x)
 	var by := _sy(p.h)
 	draw_set_transform(Vector2(bx, 0), 0, Vector2(float(face), 1))
@@ -439,6 +481,22 @@ func _text(pos: Vector2, s: String, c: Color, size: int = 12, align: int = HORIZ
 	draw_string(FONT, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
 
 
+## Match won or lost: the result, the final score and who played. Placeholder look until Phase 4.
+func _draw_result() -> void:
+	var won := sim.winner == 0
+	var accent := GOLD if won else Color("ff7060")
+	_r(40, 62, 240, 84, Color(0.03, 0.05, 0.12, 0.82))
+	_r(40, 62, 240, 1, accent)
+	_r(40, 145, 240, 1, accent)
+	_text(Vector2(160, 88), Txt.get_text("victory" if won else "defeat"), accent, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	var left := Txt.get_text("team_vs", {"a": profiles[0].display_name, "b": profiles[1].display_name})
+	var right := Txt.get_text("team_vs", {"a": profiles[2].display_name, "b": profiles[3].display_name})
+	_text(Vector2(150, 108), left, Color("a8c0ff"), 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(170, 108), right, Color("ffb0a8"))
+	_text(Vector2(160, 124), "%d - %d" % [sim.rules.score[0], sim.rules.score[1]], GOLD, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(160, 140), Txt.get_text("restart_prompt"), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
+
+
 func _draw_hud() -> void:
 	var rules := sim.rules
 	_r(0, 0, 320, 20, HUD_BG)
@@ -458,6 +516,7 @@ func _draw_hud() -> void:
 	_r(bx + 1, 9, 2, 2, Color("2858c8"))
 
 	_text(Vector2(316, 32), Txt.get_text("prototype"), Color(1, 1, 1, 0.7), 12, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(316, 44), Txt.get_text("level_hint", {"nivell": Txt.get_text(levels[level_index].name_key)}), Color(1, 1, 1, 0.7), 12, HORIZONTAL_ALIGNMENT_RIGHT)
 	_text(Vector2(4, 32), Txt.get_text(stage.location_key), Color(1, 1, 1, 0.85))
 
 	if sim.state == MatchSim.State.SERVE:
@@ -467,10 +526,7 @@ func _draw_hud() -> void:
 	if banner_time > 0.0 and banner != "":
 		_text(Vector2(160, 92), banner, banner_color, 24, HORIZONTAL_ALIGNMENT_CENTER)
 	if sim.state == MatchSim.State.OVER:
-		var won := sim.winner == 0
-		_r(0, 70, 320, 50, Color(0, 0, 0, 0.55))
-		_text(Vector2(160, 96), Txt.get_text("victory" if won else "defeat"), GOLD if won else Color("ff7060"), 24, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(Vector2(160, 112), Txt.get_text("restart_prompt"), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		_draw_result()
 	if paused:
 		_r(0, 21, 320, 219, Color(0, 0, 0, 0.5))
 		_text(Vector2(160, 110), Txt.get_text("pause"), Color.WHITE, 24, HORIZONTAL_ALIGNMENT_CENTER)
