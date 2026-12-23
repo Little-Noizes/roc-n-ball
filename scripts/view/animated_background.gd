@@ -66,3 +66,24 @@ static func offset_at(l: Dictionary, t: float) -> Vector2:
 			var k: float = (u - a[0]) / span if span > 0.0 else 1.0
 			return Vector2(a[1], a[2]).lerp(Vector2(b[1], b[2]), k)
 	return Vector2(path[-1][1], path[-1][2])
+
+
+## Index of the first layer drawn from this picture (e.g. "tractor.png"), or -1.
+func layer_index(src: String, nth := 0) -> int:
+	for i in _layers.size():
+		if _layers[i]["src"] == src:
+			if nth == 0:
+				return i
+			nth -= 1
+	return -1
+
+
+## Where a layer is now, in screen pixels (the scene is drawn 16 px left of the screen edge), and its size.
+func layer_rect(i: int) -> Rect2:
+	var l: Dictionary = _layers[i]
+	var at := Vector2(l["x"], l["y"]) + offset_at(l, time) + position
+	return Rect2(at, Vector2(l["w"], l["h"]))
+
+
+func layer_frame(i: int) -> int:
+	return frame_at(_layers[i], time)

@@ -8,6 +8,8 @@ signal ball_event(kind: String)                       ## "net", "tape", "sand"
 signal point_awarded(team: int, reason: String, land_x: float)
 signal serve_waiting(server: PlayerBody)
 signal match_over(winner: int)
+## The last serve was a power serve (X); the match screen picks its sound from it.
+var last_serve_power := false
 
 enum State { SERVE, RALLY, POINT, OVER }
 const DT := 1.0 / 60.0
@@ -167,6 +169,7 @@ func _hold_ball() -> void:
 ## Serve now. Safe serve: a high, accurate lob. Power serve: fast and flat, with more error,
 ## so it can find the net or go long.
 func serve(power: bool) -> void:
+	last_serve_power = power
 	var dir := float(server.facing)
 	var far := t.court_right if server.team == 0 else t.court_left
 	var depth := t.power_serve_depth if power else t.safe_serve_depth

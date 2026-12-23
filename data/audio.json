@@ -1,0 +1,236 @@
+{
+ "_readme": "Which sound file plays where. Every file is optional: a name whose file is missing is silent. To use your own sound, replace the file (same name) or change its path here. loop: plays round and round; loop_offset: seconds where the loop restarts. db: louder (+) or quieter (-) than its group. volume_db: overall level of each group.",
+ "volume_db": {
+  "music": -5.0,
+  "jingle": -4.0,
+  "sfx": -3.0,
+  "stage": -6.0
+ },
+ "stage_sounds": [
+  "sfx_tractor",
+  "sfx_train",
+  "sfx_cable_car",
+  "sfx_kangaroo_hop"
+ ],
+ "files": {
+  "music_title": {
+   "path": "res://assets/audio/music/music_title.ogg",
+   "loop": true
+  },
+  "music_puiggros": {
+   "path": "res://assets/audio/music/music_puiggros.ogg",
+   "loop": true
+  },
+  "music_masnou": {
+   "path": "res://assets/audio/music/music_masnou.ogg",
+   "loop": true
+  },
+  "music_menorca": {
+   "path": "res://assets/audio/music/music_menorca.ogg",
+   "loop": true
+  },
+  "music_barceloneta": {
+   "path": "res://assets/audio/music/music_barceloneta.ogg",
+   "loop": true
+  },
+  "music_melbourne": {
+   "path": "res://assets/audio/music/music_melbourne.ogg",
+   "loop": true
+  },
+  "music_intro": {
+   "path": "res://assets/audio/music/music_intro.ogg"
+  },
+  "music_champions": {
+   "path": "res://assets/audio/music/music_champions.ogg",
+   "loop": true,
+   "loop_offset": 7.5
+  },
+  "jingle_vs": {
+   "path": "res://assets/audio/jingles/jingle_vs.ogg"
+  },
+  "jingle_match_win": {
+   "path": "res://assets/audio/jingles/jingle_match_win.ogg"
+  },
+  "jingle_match_lose": {
+   "path": "res://assets/audio/jingles/jingle_match_lose.ogg"
+  },
+  "jingle_stage_won": {
+   "path": "res://assets/audio/jingles/jingle_stage_won.ogg"
+  },
+  "jingle_melbourne_unlock": {
+   "path": "res://assets/audio/jingles/jingle_melbourne_unlock.ogg"
+  },
+  "jingle_tournament_lost": {
+   "path": "res://assets/audio/jingles/jingle_tournament_lost.ogg"
+  },
+  "jingle_match_point": {
+   "path": "res://assets/audio/jingles/jingle_match_point.ogg"
+  },
+  "sfx_menu_move": {
+   "path": "res://assets/audio/sfx/sfx_menu_move.wav"
+  },
+  "sfx_menu_select": {
+   "path": "res://assets/audio/sfx/sfx_menu_select.wav"
+  },
+  "sfx_menu_back": {
+   "path": "res://assets/audio/sfx/sfx_menu_back.wav"
+  },
+  "sfx_press_start": {
+   "path": "res://assets/audio/sfx/sfx_press_start.wav"
+  },
+  "sfx_serve_safe": {
+   "path": "res://assets/audio/sfx/sfx_serve_safe.wav"
+  },
+  "sfx_serve_power": {
+   "path": "res://assets/audio/sfx/sfx_serve_power.wav"
+  },
+  "sfx_bump": {
+   "path": "res://assets/audio/sfx/sfx_bump.wav"
+  },
+  "sfx_set": {
+   "path": "res://assets/audio/sfx/sfx_set.wav"
+  },
+  "sfx_spike": {
+   "path": "res://assets/audio/sfx/sfx_spike.wav"
+  },
+  "sfx_block": {
+   "path": "res://assets/audio/sfx/sfx_block.wav"
+  },
+  "sfx_ball_sand": {
+   "path": "res://assets/audio/sfx/sfx_ball_sand.wav"
+  },
+  "sfx_ball_grass": {
+   "path": "res://assets/audio/sfx/sfx_ball_grass.wav"
+  },
+  "sfx_ball_net": {
+   "path": "res://assets/audio/sfx/sfx_ball_net.wav"
+  },
+  "sfx_jump": {
+   "path": "res://assets/audio/sfx/sfx_jump.wav",
+   "db": -6.0
+  },
+  "sfx_land": {
+   "path": "res://assets/audio/sfx/sfx_land.wav",
+   "db": -6.0
+  },
+  "sfx_dive": {
+   "path": "res://assets/audio/sfx/sfx_dive.wav"
+  },
+  "sfx_whistle": {
+   "path": "res://assets/audio/sfx/sfx_whistle.wav"
+  },
+  "sfx_point_won": {
+   "path": "res://assets/audio/sfx/sfx_point_won.wav"
+  },
+  "sfx_point_lost": {
+   "path": "res://assets/audio/sfx/sfx_point_lost.wav"
+  },
+  "sfx_out": {
+   "path": "res://assets/audio/sfx/sfx_out.wav"
+  },
+  "sfx_pause": {
+   "path": "res://assets/audio/sfx/sfx_pause.wav"
+  },
+  "sfx_high_five": {
+   "path": "res://assets/audio/sfx/sfx_high_five.wav"
+  },
+  "sfx_applause": {
+   "path": "res://assets/audio/sfx/sfx_applause.ogg",
+   "db": -2.0
+  },
+  "amb_puiggros": {
+   "path": "res://assets/audio/stage/amb_puiggros.ogg",
+   "loop": true
+  },
+  "amb_masnou": {
+   "path": "res://assets/audio/stage/amb_masnou.ogg",
+   "loop": true
+  },
+  "amb_menorca": {
+   "path": "res://assets/audio/stage/amb_menorca.ogg",
+   "loop": true
+  },
+  "amb_barceloneta": {
+   "path": "res://assets/audio/stage/amb_barceloneta.ogg",
+   "loop": true
+  },
+  "amb_melbourne": {
+   "path": "res://assets/audio/stage/amb_melbourne.ogg",
+   "loop": true
+  },
+  "sfx_tractor": {
+   "path": "res://assets/audio/stage/sfx_tractor.ogg",
+   "loop": true
+  },
+  "sfx_train": {
+   "path": "res://assets/audio/stage/sfx_train.ogg",
+   "loop": true
+  },
+  "sfx_cable_car": {
+   "path": "res://assets/audio/stage/sfx_cable_car.ogg",
+   "loop": true,
+   "db": -4.0
+  },
+  "sfx_kangaroo_hop": {
+   "path": "res://assets/audio/stage/sfx_kangaroo_hop.wav",
+   "db": -6.0
+  }
+ },
+ "stages": {
+  "puiggros": {
+   "music": "music_puiggros",
+   "ambience": "amb_puiggros",
+   "emitters": [
+    {
+     "layer": "tractor.png",
+     "sound": "sfx_tractor",
+     "mode": "moving",
+     "margin": 30,
+     "db": -3.0
+    }
+   ]
+  },
+  "masnou": {
+   "music": "music_masnou",
+   "ambience": "amb_masnou",
+   "emitters": [
+    {
+     "layer": "train.png",
+     "sound": "sfx_train",
+     "mode": "moving",
+     "margin": 40,
+     "db": -2.0
+    }
+   ]
+  },
+  "menorca": {
+   "music": "music_menorca",
+   "ambience": "amb_menorca",
+   "emitters": []
+  },
+  "barceloneta": {
+   "music": "music_barceloneta",
+   "ambience": "amb_barceloneta",
+   "emitters": [
+    {
+     "layer": "cabin.png",
+     "sound": "sfx_cable_car",
+     "mode": "moving",
+     "margin": 20
+    }
+   ]
+  },
+  "melbourne": {
+   "music": "music_melbourne",
+   "ambience": "amb_melbourne",
+   "emitters": [
+    {
+     "layer": "kangaroo.png",
+     "sound": "sfx_kangaroo_hop",
+     "mode": "hops",
+     "margin": 30
+    }
+   ]
+  }
+ }
+}

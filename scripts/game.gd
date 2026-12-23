@@ -40,8 +40,10 @@ func _ready() -> void:
 
 
 func _go(s: S) -> void:
+	var from := state
 	state = s
 	screens.visible = s != S.MATCH
+	_music_for(s, from)
 	match s:
 		S.INTRO:
 			intro_time = 0.0
@@ -95,6 +97,29 @@ func _fit_video() -> void:
 	video.size = sz
 
 
+## Music and jingles for each screen (data/audio.json says which file each name plays).
+func _music_for(s: S, from: S) -> void:
+	match s:
+		S.INTRO:
+			Sound.play_music("music_intro", true)
+		S.TITLE, S.MENU, S.LEVEL, S.PARTNER, S.CONTROLS, S.CREDITS:
+			Sound.play_music("music_title")
+		S.ROUTE:
+			if from == S.MATCH:
+				Sound.jingle("jingle_stage_won", "music_title")
+			else:
+				Sound.play_music("music_title")
+		S.VS:
+			Sound.ambience("")
+			Sound.jingle("jingle_vs")
+		S.DEFEAT:
+			Sound.jingle("jingle_tournament_lost", "music_title")
+		S.UNLOCK:
+			Sound.jingle("jingle_melbourne_unlock", "music_title")
+		S.CHAMPIONS:
+			Sound.play_music("music_champions", true)
+
+
 func _on_video_finished() -> void:
 	if state == S.INTRO:
 		_go(S.TITLE)
@@ -121,6 +146,7 @@ func _start_match() -> void:
 ## The match result, from the match screen (Enter on its result overlay).
 func on_match_finished(won: bool) -> void:
 	after_match = AFTER_MATCH_SECONDS
+	Sound.ambience("")
 	if court != null:
 		remove_child(court)       # out of the tree now, so no later key reaches it before it's freed
 		court.queue_free()
@@ -166,6 +192,21 @@ func _unhandled_input(event: InputEvent) -> void:
 func press(action: String) -> void:
 	var accept := action == "ui_accept"
 	var back := action == "ui_cancel"
+	var before := [state, screens.cursor]
+	_press(action, accept, back)
+	if state == S.MATCH or (state == before[0] and screens.cursor == before[1]):
+		return
+	if before[0] == S.INTRO:
+		return
+	if accept:
+		Sound.sfx("sfx_press_start" if before[0] == S.TITLE else "sfx_menu_select")
+	elif back:
+		Sound.sfx("sfx_menu_back")
+	else:
+		Sound.sfx("sfx_menu_move")
+
+
+func _press(action: String, accept: bool, back: bool) -> void:
 	match state:
 		S.INTRO:
 			if accept or back:

@@ -61,6 +61,17 @@ var partner_skill: AISkill
 signal match_finished(won: bool)
 var tournament := false
 var result_sent := false     # the result goes to the game once
+## Sounds of moving things in the scenery (tractor, train, cable car, kangaroo).
+var stage_sounds: StageSounds
+## Match point celebration (Castro, 24 Dec): the team that reaches match point jumps for a high five,
+## and two clapping hands cut in at the top of the screen. Either team, so it is neutral.
+const CELEBRATE_SECONDS := 1.5
+const CLAP_AT := 0.42
+var celebrate_team := -1
+var celebrate_t := 0.0
+var hands_tex: Texture2D = preload("res://assets/ui/hands_clap.png")
+var _was_on_ground: Array[bool] = [true, true, true, true]
+var _was_diving: Array[bool] = [false, false, false, false]
 var config := {}     ## {"stage": index, "level": index, "partner": character id}
 
 
@@ -93,6 +104,10 @@ func set_stage(index: int) -> void:
 	stage = stages[index]
 	ball_color = stage.ball_color
 	_set_scenery(stage.id)
+	if stage_sounds == null:
+		stage_sounds = StageSounds.new()
+		add_child(stage_sounds)
+	stage_sounds.setup(scenery, stage.id)
 	profiles.resize(2)
 	for opp: CharacterProfile in [stage.opponent_1, stage.opponent_2]:
 		profiles.append(_stand_in(opp) if opp.id == profiles[1].id else opp)
@@ -149,7 +164,11 @@ func new_match() -> void:
 	sim.point_awarded.connect(_on_point)
 	sim.contact_made.connect(_on_contact)
 	sim.serve_waiting.connect(_on_serve_waiting)
+	sim.ball_event.connect(_on_ball_event)
+	sim.match_over.connect(_on_match_over)
 	paused = false
+	celebrate_team = -1
+	_start_stage_audio()
 	banner = ""
 	land_mark_x = -1.0
 
@@ -168,6 +187,9 @@ func _physics_process(_delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and sim.state != MatchSim.State.OVER:
 		paused = not paused
+		Sound.sfx("sfx_pause")
+		Sound.set_paused(paused)
+		stage_sounds.set_paused(paused)
 	elif event.is_action_pressed("confirm") and sim.state == MatchSim.State.OVER:
 		if tournament:
 			# Mark the key press as used before leaving, or the same Enter also reaches the game's menus
@@ -196,7 +218,63 @@ func _process(delta: float) -> void:
 		for i in sim.players.size():
 			run_dist[i] += absf(sim.players[i].vx) * delta
 		banner_time = maxf(banner_time - delta, 0.0)
+		_movement_sounds()
+		if celebrate_team >= 0:
+			var before := celebrate_t
+			celebrate_t += delta
+			if before < CLAP_AT and celebrate_t >= CLAP_AT:
+				Sound.sfx("sfx_high_five")
+			if celebrate_t >= CELEBRATE_SECONDS:
+				celebrate_team = -1
 	queue_redraw()
+
+
+func _start_stage_audio() -> void:
+	var st: Dictionary = Sound.cfg.get("stages", {}).get(stage.id, {})
+	Sound.play_music(st.get("music", "music_" + stage.id))
+	Sound.ambience(st.get("ambience", "amb_" + stage.id))
+
+
+## Jumps, landings and dives, heard from where the player is.
+func _movement_sounds() -> void:
+	for i in sim.players.size():
+		var p := sim.players[i]
+		if _was_on_ground[i] and not p.on_ground:
+			Sound.sfx("sfx_jump", p.x)
+		elif not _was_on_ground[i] and p.on_ground:
+			Sound.sfx("sfx_land", p.x)
+		var diving := p.is_diving()
+		if diving and not _was_diving[i]:
+			Sound.sfx("sfx_dive", p.x)
+		_was_on_ground[i] = p.on_ground
+		_was_diving[i] = diving
+
+
+const SHOT_SOUNDS := {"serve": "sfx_serve_safe", "pass": "sfx_bump", "return": "sfx_bump", "set": "sfx_set",
+	"smash": "sfx_spike", "block": "sfx_block", "body": "sfx_bump"}
+
+
+func _on_ball_event(kind: String) -> void:
+	if kind == "sand":
+		Sound.sfx("sfx_ball_grass" if stage.surface == "grass" else "sfx_ball_sand", sim.ball.pos.x)
+	else:
+		Sound.sfx("sfx_ball_net", sim.ball.pos.x, -3.0 if kind == "tape" else 0.0)
+
+
+func _on_match_over(winner: int) -> void:
+	celebrate_team = -1
+	if winner == 0:
+		Sound.jingle("jingle_match_win")
+		Sound.sfx("sfx_applause")
+	else:
+		Sound.jingle("jingle_match_lose")
+
+
+## True when this team needs one more point to win the match (and hasn't won yet).
+func has_match_point(team: int) -> bool:
+	var sc := sim.rules.score
+	var need := sim.t.points_to_win
+	return sim.rules.match_winner() < 0 and sc[team] >= need - 1 and sc[team] > sc[1 - team]
 
 
 func _on_point(team: int, reason: String, land_x: float) -> void:
@@ -213,9 +291,23 @@ func _on_point(team: int, reason: String, land_x: float) -> void:
 		banner = Txt.get_text("point")
 	banner_style = "banner" if team == 0 else "banner_rival"
 	banner_time = t.point_pause
+	if reason in [VolleyballRules.REASON_DOUBLE, VolleyballRules.REASON_FOUR, VolleyballRules.REASON_NET_TOUCH, VolleyballRules.REASON_SERVE]:
+		Sound.sfx("sfx_whistle")
+	elif reason == VolleyballRules.REASON_OUT:
+		Sound.sfx("sfx_out", clampf(land_x, 0.0, 320.0))
+	if sim.rules.match_winner() < 0:
+		Sound.sfx("sfx_point_won" if team == 0 else "sfx_point_lost")
+	if has_match_point(team):
+		celebrate_team = team
+		celebrate_t = 0.0
+		Sound.sting("jingle_match_point")
 
 
-func _on_contact(_p: PlayerBody, shot: String, _q: float) -> void:
+func _on_contact(p: PlayerBody, shot: String, _q: float) -> void:
+	var name: String = SHOT_SOUNDS.get(shot, "sfx_bump")
+	if shot == "serve" and sim.last_serve_power:
+		name = "sfx_serve_power"
+	Sound.sfx(name, p.x, -6.0 if shot == "body" else 0.0)
 	if shot == "block":
 		banner = Txt.get_text("call_bloqueig")
 		banner_style = "banner_cool"
@@ -232,13 +324,14 @@ func _draw() -> void:
 	_draw_background()
 	_draw_court()
 	for p in sim.players:
-		_draw_shadow(p.x, p.h, 14.0)
+		_draw_shadow(p.x + celebration_offset(p).x, p.h, 14.0)
 	_draw_shadow(sim.ball.pos.x, sim.ball.pos.y - t.ball_radius, 9.0)
 	_draw_net_half(false)     # far half of the net, behind the players
 	for p in sim.players:
 		_draw_player(p)
 	_draw_ball()
 	_draw_net_half(true)      # near half, in front
+	_draw_hands_cut_in()
 	_draw_hud()
 
 
@@ -446,9 +539,46 @@ func _draw_player(p: PlayerBody) -> void:
 		face = p.dive_dir
 	var bx := floorf(p.x)
 	var by := _sy(p.h)
+	var lift := celebration_offset(p)
+	if lift != Vector2.ZERO:
+		bx = floorf(p.x + lift.x)
+		by += lift.y
+		pose = "celebrate"
+		fr = frames.get(_frame_for(p, i, pose), frames["idle"])
+		face = 1 if lift.x > 0.0 else -1
 	draw_set_transform(Vector2(bx, 0), 0, Vector2(float(face), 1))
 	draw_texture(fr["tex"], Vector2(-float(fr["ax"]), by - 1.0 - float(fr["ay"])))
 	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+## Match point high five: the two players of the celebrating team jump towards each other and meet in the
+## air (drawing only; the match itself has them standing still during the point pause).
+func celebration_offset(p: PlayerBody) -> Vector2:
+	if celebrate_team != p.team or celebrate_t >= CELEBRATE_SECONDS:
+		return Vector2.ZERO
+	var mate: PlayerBody = null
+	for q in sim.players:
+		if q != p and q.team == p.team:
+			mate = q
+	if mate == null:
+		return Vector2.ZERO
+	var u := celebrate_t / CELEBRATE_SECONDS
+	var k := smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.8, 1.0, u))
+	var side := signf(p.x - mate.x) if p.x != mate.x else (1.0 if p.slot == 0 else -1.0)
+	var mid := (p.x + mate.x) * 0.5 + side * 7.0
+	var jump := sin(PI * clampf((celebrate_t - 0.1) / 0.65, 0.0, 1.0)) * 26.0
+	return Vector2((mid - p.x) * k, -jump)
+
+
+## Two hands meeting at the top of the screen while the team celebrates.
+func _draw_hands_cut_in() -> void:
+	if celebrate_team < 0:
+		return
+	var f := 0 if celebrate_t < CLAP_AT - 0.14 else 1 if celebrate_t < CLAP_AT else 2
+	var w := hands_tex.get_width() / 3
+	var h := hands_tex.get_height()
+	var alpha := clampf((CELEBRATE_SECONDS - celebrate_t) / 0.3, 0.0, 1.0) * clampf(celebrate_t / 0.08, 0.0, 1.0)
+	draw_texture_rect_region(hands_tex, Rect2(Vector2(160 - w / 2, 22), Vector2(w, h)), Rect2(w * f, 0, w, h), Color(1, 1, 1, alpha))
 
 
 ## Phase 1 placeholder figure, kept as a fallback if a sprite set is missing.

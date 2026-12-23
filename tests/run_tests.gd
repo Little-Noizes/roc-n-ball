@@ -68,6 +68,10 @@ func _initialize() -> void:
 		"test_result_enter_keys",
 		"test_title_art",
 		"test_portraits",
+		"test_audio_files",
+		"test_audio_flow",
+		"test_match_sounds",
+		"test_stage_sounds",
 	]
 	for name in tests:
 		var before := failed
@@ -1350,3 +1354,186 @@ func test_animated_backgrounds() -> void:
 	court.scenery._process(0.1)
 	check(before > 0.0 and court.scenery.time == before, "the scenery stops when the game is paused")
 	court.free()
+
+
+# ================================================================= sound (24 Dec 2026)
+
+## The Sound autoload (not visible by name to a --script test runner when it compiles).
+func snd() -> Node:
+	return root.get_node("/root/Sound")
+
+
+func test_audio_files() -> void:
+	await process_frame      # the Sound autoload joins the tree after the first frame
+	# Every name in data/audio.json has its file; loops loop; lengths as in the sound list sent to Castro.
+	var files: Dictionary = snd().cfg.get("files", {})
+	check(files.size() >= 45, "audio.json lists the music, jingles, effects and stage sounds (%d)" % files.size())
+	for name: String in files:
+		var s: AudioStream = snd().stream(name)
+		check(s != null, "%s has a file that loads" % name)
+		if s == null:
+			continue
+		var e: Dictionary = files[name]
+		var len_s: float = s.get_length()
+		if bool(e.get("loop", false)) and s is AudioStreamOggVorbis:
+			check(s.loop, "%s loops" % name)
+		if name.begins_with("music_") and name != "music_intro" and name != "music_champions":
+			check(len_s >= 60.0 and len_s <= 120.0, "%s lasts 60 to 120 s (%.1f)" % [name, len_s])
+		elif name.begins_with("jingle_"):
+			check(len_s >= 1.5 and len_s <= 8.0, "%s is a short jingle (%.1f s)" % [name, len_s])
+		elif name.begins_with("sfx_") and name != "sfx_applause" and name not in snd().cfg.get("stage_sounds", []):
+			check(len_s > 0.05 and len_s < 1.5, "%s is a short effect (%.2f s)" % [name, len_s])
+	check(absf(snd().stream("music_intro").get_length() - 14.0) < 0.05, "intro music is 14.0 s, as long as the intro video")
+	var champ: AudioStreamOggVorbis = snd().stream("music_champions")
+	check(champ.loop and absf(champ.loop_offset - 7.5) < 0.01, "champions music loops after its 7.5 s fanfare")
+	for id: String in snd().cfg.get("stages", {}):
+		var st: Dictionary = snd().cfg["stages"][id]
+		check(snd().has_sound(st["music"]) and snd().has_sound(st["ambience"]), "%s has music and a background sound" % id)
+	# A missing file is silent, not an error (Castro can swap sounds one at a time).
+	check(snd().stream("sfx_does_not_exist") == null and snd().sfx("sfx_does_not_exist") == null, "a sound without a file is silent")
+
+
+func test_audio_flow() -> void:
+	await process_frame      # the Sound autoload joins the tree after the first frame
+	var game: Node = load("res://scenes/game.tscn").instantiate()
+	root.add_child(game)
+	if game.screens == null:
+		game._ready()
+	var S: Dictionary = game.S
+	check(snd().music_name == "music_intro", "the intro plays its music")
+	game.press("ui_accept")
+	check(snd().music_name == "music_title", "skipping the intro starts the title music")
+	var n: int = snd().history.size()
+	game.press("ui_down")
+	check(snd().history.slice(n).has("sfx_menu_move"), "moving the menu cursor blips")
+	game.press("ui_accept")
+	check(snd().history.slice(n).has("sfx_menu_select") and snd().music_name == "music_title", "choosing blips and the title music carries on")
+	game.press("ui_cancel")
+	check(snd().history.back() == "sfx_menu_back", "Esc has its own blip")
+	game._go(S.VS)
+	check(snd().history.has("jingle_vs") and snd().music_name == "", "the VS screen stops the music for its jingle")
+	game.screens.stage_index = 1
+	game._go(S.MATCH)
+	check(snd().music_name == "music_masnou" and snd().ambience_name == "amb_masnou", "El Masnou plays its music and its seaside sounds")
+	game.on_match_finished(true)
+	check(game.state == S.ROUTE and snd().after_jingle == "music_title", "after a win the route plays the stage-won jingle, then the title music")
+	game._go(S.UNLOCK)
+	check(snd().history.back() == "jingle_melbourne_unlock", "Melbourne unlocked has its jingle")
+	game._go(S.CHAMPIONS)
+	check(snd().music_name == "music_champions", "the champions page plays its music")
+	game.screens.stage_index = 2
+	game._go(S.MATCH)
+	game.on_match_finished(false)
+	check(game.state == S.DEFEAT and snd().history.back() == "jingle_tournament_lost", "a defeat plays the back-to-Puiggròs jingle")
+	game.queue_free()
+	snd().stop_all()
+
+
+func _court(stage: int) -> Node:
+	var court: Node = load("res://scenes/beach_court.tscn").instantiate()
+	court.config = {"stage": stage, "level": 1, "partner": "teo"}
+	root.add_child(court)
+	if court.stage == null:
+		court._ready()
+	return court
+
+
+func test_match_sounds() -> void:
+	await process_frame      # the Sound autoload joins the tree after the first frame
+	var court := _court(1)
+	var sim: MatchSim = court.sim
+	var n: int = snd().history.size()
+	# A demo rally: the AI plays Roc too.
+	sim.players[0].is_human = false
+	sim.ais[0] = PlayerAI.new(sim, sim.players[0], 99)
+	sim.set_skills(court.partner_skill, court.levels[1])
+	for i in 60 * 150:
+		sim.step(MatchSim.DT)
+		court._process(MatchSim.DT)
+		if sim.state == MatchSim.State.OVER or sim.rules.score[0] + sim.rules.score[1] >= 3:
+			break
+	var heard: Array = snd().history.slice(n)
+	for name in ["sfx_bump", "sfx_set", "sfx_spike", "sfx_ball_sand", "sfx_jump", "sfx_land"]:
+		check(heard.has(name), "a rally at El Masnou makes the %s sound" % name)
+	check(heard.has("sfx_point_won") or heard.has("sfx_point_lost"), "points chime")
+	check(heard.has("sfx_serve_safe") or heard.has("sfx_serve_power"), "serves are heard")
+	# Match point: the team that reaches it celebrates, either side, and only before the match is won.
+	sim.rules.score = [10, 5]
+	court._on_point(0, VolleyballRules.REASON_IN, 100.0)
+	check(court.celebrate_team == 0 and snd().history.back() == "jingle_match_point", "match point: high five and its jingle")
+	var before: int = snd().history.size()
+	court._process(court.CLAP_AT + 0.01)
+	check(snd().history.slice(before).has("sfx_high_five"), "the hands clap at the top of the jump")
+	var lift: Vector2 = court.celebration_offset(sim.players[0])
+	check(lift.y < -10.0, "Roc jumps for the high five (%.0f px)" % -lift.y)
+	court._process(court.CELEBRATE_SECONDS)
+	check(court.celebrate_team == -1, "the celebration ends within the point pause")
+	sim.rules.score = [10, 11]
+	court._on_point(1, VolleyballRules.REASON_IN, 200.0)
+	check(court.celebrate_team == 1, "the rivals celebrate their match point too (10-11)")
+	court.celebrate_team = -1
+	sim.rules.score = [9, 9]
+	court._on_point(0, VolleyballRules.REASON_IN, 100.0)
+	check(court.celebrate_team == -1, "no celebration at 9-9")
+	sim.rules.score = [11, 8]
+	court._on_point(0, VolleyballRules.REASON_IN, 100.0)
+	check(court.celebrate_team == -1, "no high five on the winning point (the result has its own)")
+	# Grass at Puiggròs.
+	court.queue_free()
+	var grass := _court(0)
+	grass._on_ball_event("sand")
+	check(snd().history.back() == "sfx_ball_grass", "the ball lands on grass at Puiggròs")
+	check(snd().music_name == "music_puiggros" and snd().ambience_name == "amb_puiggros", "Puiggròs plays its own music and countryside")
+	# Pause holds the music and stage sounds.
+	var ev := InputEventAction.new()
+	ev.action = "pause"
+	ev.pressed = true
+	grass._unhandled_input(ev)
+	check(grass.paused and snd().music_player.stream_paused, "pause holds the music")
+	grass._unhandled_input(ev)
+	check(not snd().music_player.stream_paused, "and lets it go again")
+	grass.sim.match_over.emit(0)
+	check(snd().history.has("jingle_match_win") and snd().history.back() == "sfx_applause", "a win: fanfare and applause")
+	grass.queue_free()
+	snd().stop_all()
+
+
+func test_stage_sounds() -> void:
+	await process_frame      # the Sound autoload joins the tree after the first frame
+	# The tractor's engine is heard while it drives, panned with it; parked just off screen it is silent.
+	var court := _court(0)
+	var ss = court.stage_sounds
+	check(ss.emitters.size() == 1 and ss.emitters[0]["sound"] == "sfx_tractor", "Puiggròs has the tractor sound")
+	_run_scenery(court, 50.0, 1.0)          # parked off screen (40 s to 58 s)
+	check(float(ss.emitters[0]["g"]) == 0.0, "no tractor sound while it is parked off screen")
+	_run_scenery(court, 21.0, 1.0)          # half way across
+	var p: AudioStreamPlayer2D = ss.emitters[0]["player"]
+	check(float(ss.emitters[0]["g"]) > 0.95 and absf(p.position.x - 160.0) < 40.0, "full volume mid-screen, panned with the tractor (x %.0f)" % p.position.x)
+	_run_scenery(court, 4.0, 0.6)           # just setting off, still off screen: quiet
+	check(float(ss.emitters[0]["g"]) < 0.5, "quiet as it sets off out of sight (%.2f)" % float(ss.emitters[0]["g"]))
+	court.queue_free()
+	var masnou := _court(1)
+	var tr: Dictionary = masnou.stage_sounds.emitters[0]
+	_run_scenery(masnou, 25.0, 1.0)         # the train waits off screen between its passes
+	check(float(tr["g"]) == 0.0, "no train sound between passes")
+	_run_scenery(masnou, 6.0, 1.0)
+	check(float(tr["g"]) > 0.95, "the train is heard as it passes")
+	masnou.queue_free()
+	var bcn := _court(3)
+	var cab: Dictionary = bcn.stage_sounds.emitters[0]
+	_run_scenery(bcn, 10.0, 1.0)
+	check(float(cab["g"]) > 0.9, "the cable car creaks while the cabin moves")
+	_run_scenery(bcn, 25.0, 1.0)
+	check(float(cab["g"]) < 0.1, "and goes quiet while it waits at the tower")
+	bcn.queue_free()
+	snd().stop_all()
+
+
+## Plays a stage's scenery and its sounds for 'seconds', starting at 'from'.
+func _run_scenery(court: Node, from: float, seconds: float) -> void:
+	court.scenery.time = from
+	for e in court.stage_sounds.emitters:
+		e.erase("last")
+	for i in int(seconds * 60):
+		court.scenery.time += 1.0 / 60.0
+		court.stage_sounds._process(1.0 / 60.0)

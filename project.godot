@@ -16,6 +16,7 @@ boot_splash/show_image=false
 [autoload]
 
 GameInput="*res://scripts/core/game_input.gd"
+Sound="*res://scripts/core/sound.gd"
 
 [display]
 
