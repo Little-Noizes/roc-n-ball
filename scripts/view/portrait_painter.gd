@@ -1,8 +1,8 @@
 class_name PortraitPainter
 extends RefCounted
-## Headshots for the menus (Castro's grid, 23 Dec 2026), from res://data/portraits/<id>.json
-## (tools/portraits/cut_grid.py): 80 x 64 pixels, ear at x 30, with the tank top marked so it can be
-## repainted: navy for Roc's partner, the stage kit for opponents.
+## Headshots for the menus (Castro's final grid, 23 Dec 2026), from res://data/portraits/<id>.json
+## (tools/portraits/cut_grid.py): 80 x 64 pixels, ear at x 30. Each wears their own kit (Roc and Teo navy,
+## the stage players their stage's colours); the tank top is marked so it can be repainted if needed.
 
 const SIZE := Vector2i(80, 64)
 static var _data := {}
@@ -23,6 +23,14 @@ static func _load(id: String) -> Dictionary:
 		"labels": Marshalls.base64_to_raw(d["labels"])}
 	_data[id] = out
 	return out
+
+
+## The headshot in its own colours, or null if missing.
+static func texture(id: String) -> ImageTexture:
+	var d := _load(id)
+	if d.is_empty():
+		return null
+	return ImageTexture.create_from_image(Image.create_from_data(d["w"], d["h"], false, Image.FORMAT_RGBA8, d["rgba"]))
 
 
 ## kit: 3 colours light to dark; trim (stripes): 2. Returns null if the portrait is missing.
