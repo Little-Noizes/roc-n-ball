@@ -18,8 +18,8 @@ consts = [
     ("Jump take-off speed per point", 0.02, "0%", "attr_jump in data/tuning.tres"),
     ("Smash and power-serve speed per point", 0.04, "0%", "attr_power in data/tuning.tres"),
     ("Pass and set error change per point", 0.06, "0%", "attr_defence in data/tuning.tres (error never below 50% or above 150%)"),
-    ("Roc's jump peak at Salt 5 (px)", 40, "0", "jump_speed 276 px/s; the net tape is just below this"),
-    ("Baseline value (Roc)", 5, "0", "Every effect is measured against 5"),
+    ("Jump peak at Salt 5 (px)", 40, "0", "jump_speed 276 px/s; the net tape is just below this"),
+    ("Average value", 5, "0", "An attribute of 5 gives the standard speed, jump, power and accuracy"),
 ]
 hw["A1"] = "ROC N' BALL: how the attributes work"; hw["A1"].font = font(bold=True, size=14)
 hw["A3"] = "Game constants (from the code; change them in the game, not here)"; hw["A3"].font = font(bold=True)
@@ -38,7 +38,7 @@ rules = [
     "3. Bruce and Jess play only the Melbourne final and can't be picked as partner.",
     "4. If you pick a stage character as partner (for example Pol), Teo takes their place at their stage (Barceloneta),",
     "    with their attributes and the stage kit, so that stage is no easier or harder than before.",
-    "5. Attributes are whole numbers from 1 to 10. 5 is Roc's level. Each point above or below 5 changes:",
+    "5. Attributes are whole numbers from 1 to 10. 5 is average. Each point above or below 5 changes:",
     "    Velocitat: run speed. Salt: jump height. Potència: smash and power-serve speed. Defensa: how far passes, sets and returns miss.",
     "6. The opponents' AI level (Fàcil, Normal, Difícil) is separate from these attributes: it sets how fast and how well they read the ball.",
     "",
@@ -55,7 +55,7 @@ hw.column_dimensions["A"].width = 44; hw.column_dimensions["B"].width = 10; hw.c
 # ---------------------------------------------------------------- Characters (inputs)
 ch = wb.create_sheet("Characters", 0)
 ch["A1"] = "ROC N' BALL: character attributes"; ch["A1"].font = font(bold=True, size=14)
-ch["A2"] = ("Edit the yellow cells only: 'Selectable as partner' and the four attributes (whole numbers 1 to 10; 5 = Roc's level). "
+ch["A2"] = ("Edit the yellow cells only: 'Selectable as partner' and the four attributes (whole numbers 1 to 10; 5 = average). "
             "The prefilled numbers are the values in the game now. Grey cells are fixed; the right-hand columns work out the effect in play.")
 ch["A2"].font = font(italic=True); ch["A2"].alignment = Alignment(wrap_text=True, vertical="top")
 ch.merge_cells("A2:N2"); ch.row_dimensions[2].height = 30
@@ -101,10 +101,10 @@ for i, (name, stage, role, sel, attrs, looks) in enumerate(rows):
         dv_attr.add(f"{col}{r}")
     f = {
         "I": f"=SUM(E{r}:H{r})",
-        "J": f"=1+(E{r}-{BASE})*{RUN}",
+        "J": f"=(1+(E{r}-{BASE})*{RUN})/(1+($E$5-{BASE})*{RUN})",
         "K": f"={PEAK}*(1+(F{r}-{BASE})*{JUMP})^2",
-        "L": f"=1+(G{r}-{BASE})*{POW}",
-        "M": f"=MAX(0.5,MIN(1.5,1-(H{r}-{BASE})*{DEF}))",
+        "L": f"=(1+(G{r}-{BASE})*{POW})/(1+($G$5-{BASE})*{POW})",
+        "M": f"=MAX(0.5,MIN(1.5,1-(H{r}-{BASE})*{DEF}))/MAX(0.5,MIN(1.5,1-($H$5-{BASE})*{DEF}))",
     }
     fmts = {"I": "0", "J": "0%", "K": "0.0", "L": "0%", "M": "0%"}
     for col, fx in f.items():
@@ -117,7 +117,8 @@ end = 5 + len(rows) - 1
 ch[f"A{end + 2}"] = "Notes"; ch[f"A{end + 2}"].font = font(bold=True)
 notes = [
     "Pol, Marta, Riba and Laura (shaded name) are the four you asked for. The others are here so every character's values sit in one place.",
-    "Run speed and smash speed: 100% = Roc. Jump peak: Roc jumps about 40 px. Pass error: lower is better (88% = misses 12% less than Roc).",
+    "The three 'vs Roc' columns compare each character with Roc's row, so Roc is always 100% whatever values you give him. Above 100% = better than Roc, except Pass error, where lower is better (90% = misses 10% less than Roc).",
+    "Jump peak is in pixels: Salt 5 jumps about 40 px, just above the net tape.",
     "Teo is 7/7/7/7 because on 22 Dec he was made 'overall better'. Set him to whatever you like.",
     "Fàcil opponents also jump lower (about 31 px) whatever their Salt; on Normal and Difícil they jump as their Salt says.",
 ]
@@ -126,6 +127,8 @@ for k, t in enumerate(notes):
 ch[f"I4"].comment = Comment("Sum of the four attributes. Roc 20, Teo 28 now.", "Claude")
 ch["K4"].comment = Comment("Jump height grows with the square of take-off speed: 40 px x (1 + (Salt - 5) x 2%)^2.", "Claude")
 ch["M4"].comment = Comment("How far a pass, set or return misses its target compared with Roc. Lower is better; limited to 50%-150% in the game.", "Claude")
+ch["J4"].comment = Comment("Compared with Roc's row: Roc is always 100%.", "Claude")
+ch["L4"].comment = Comment("Smash and power-serve speed compared with Roc's row: Roc is always 100%.", "Claude")
 widths = {"A": 11, "B": 18, "C": 17, "D": 14, "E": 10, "F": 8, "G": 10, "H": 10, "I": 9, "J": 11, "K": 10, "L": 11, "M": 11, "N": 42}
 for k, v in widths.items(): ch.column_dimensions[k].width = v
 ch.freeze_panes = "B5"
@@ -158,5 +161,5 @@ for k, v in {"A": 20, "B": 12, "C": 12, "D": 11, "E": 11, "F": 10, "G": 10, "H":
 
 for ws in wb.worksheets:
     ws.sheet_view.showGridLines = False
-wb.save("design/RocNBall-Character-Attributes-v1.xlsx")
+wb.save("design/RocNBall-Character-Attributes-v2.xlsx")
 print("saved")
