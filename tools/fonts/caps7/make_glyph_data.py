@@ -11,9 +11,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from glyphs import G, ACCENTED
 from render import glyph, round_corners, TOP
 
+NO_ROUND = set("←→↑↓")      # triangles keep their points
 out = {"rows": 11, "cap_top": TOP, "cap_h": 7, "spacing": 1, "style": "platja", "glyphs": {}, "alias": {}}
 for ch in list(G) + list(ACCENTED):
-    m = round_corners(glyph(ch))
+    m = glyph(ch) if ch in NO_ROUND else round_corners(glyph(ch))
     out["glyphs"][ch] = {"w": int(m.shape[1]), "rows": ["".join("1" if v else "0" for v in row) for row in m]}
 for ch in list(out["glyphs"]):
     lo = ch.lower()

@@ -1,0 +1,379 @@
+class_name MenuScreens
+extends Node2D
+## The game's menus and static pages at 320 x 240, in the Platja lettering.
+## Mock-up stage (23 Dec 2026): Castro reviews stills of every screen before they are wired into the
+## game flow. Preview: tools/screens/preview.tscn -- --screen=partner --partner=7
+##
+## Screens: title, menu, level, partner, route, vs, controls, credits, defeat, unlock, champions.
+## The intro is Castro's own 30 s video (black until he sends it); Esc skips to the menu.
+
+const STAGE_PATHS := ["res://data/stages/1_puiggros.tres", "res://data/stages/2_masnou.tres",
+	"res://data/stages/3_menorca.tres", "res://data/stages/4_barceloneta.tres", "res://data/stages/5_melbourne.tres"]
+const CHARACTERS := ["roc", "teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta", "bruce", "jess"]
+const LEVEL_IDS := ["facil", "normal", "dificil"]
+const MENU_KEYS := ["menu_torneig", "menu_controls", "menu_credits"]
+
+const RAY_A := Color("10143c")
+const RAY_B := Color("1a225c")
+const PANEL := Color(0.03, 0.05, 0.14, 0.78)
+const DIM := Color(1, 1, 1, 0.6)
+const PIP_ON := Color("ffb45a")
+const PIP_OFF := Color("2a2f5a")
+const CARD_W := 88
+const CARD_H := 36
+## Tournament route: cards snake left to right, then down and back (Melbourne last).
+const CARD_POS := [Vector2(12, 46), Vector2(116, 46), Vector2(220, 46), Vector2(220, 134), Vector2(116, 134)]
+
+var screen := "title"
+var cursor := 0          ## highlighted item on menu, level and partner screens
+var level := 0           ## chosen level: 0 Fàcil (the default), 1 Normal, 2 Difícil
+var partner_id := "teo"
+var stage_index := 0     ## next stage to play, 0 to 4
+var won := 0             ## stages won in this tournament
+var time := 0.0
+
+var stages: Array = []
+var chars: Dictionary = {}
+var partners: Array = []
+var cards: Dictionary = {}
+var scenery: AnimatedBackground
+var _sprites: Dictionary = {}
+
+
+func _ready() -> void:
+	for p in STAGE_PATHS:
+		stages.append(load(p))
+	for id in CHARACTERS:
+		chars[id] = load("res://data/characters/%s.tres" % id)
+		if chars[id].partner_selectable:
+			partners.append(id)
+	for st: StageData in stages:
+		cards[st.id] = load("res://assets/ui/cards/%s.png" % st.id)
+	scenery = AnimatedBackground.new()
+	scenery.position = Vector2(-16, 0)
+	scenery.show_behind_parent = true
+	scenery.visible = false
+	add_child(scenery)
+
+
+func show_screen(name: String) -> void:
+	screen = name
+	scenery.visible = false
+	if name == "vs" or name == "unlock":
+		var st: StageData = stages[4] if name == "unlock" else stages[stage_index]
+		scenery.time = 0.0
+		scenery.visible = scenery.load_stage(st.id)
+	queue_redraw()
+
+
+func _process(delta: float) -> void:
+	time += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	match screen:
+		"title": _draw_title()
+		"menu": _draw_menu()
+		"level": _draw_level()
+		"partner": _draw_partner()
+		"route": _draw_route()
+		"vs": _draw_vs()
+		"controls": _draw_controls()
+		"credits": _draw_credits()
+		"defeat": _draw_defeat()
+		"unlock": _draw_unlock()
+		"champions": _draw_champions()
+		_: draw_rect(Rect2(0, 0, 320, 240), Color.BLACK)
+
+
+# ----------------------------------------------------------------- helpers
+
+func _t(x: float, y: float, s: String, style: String = "hud", scale: int = 1,
+		align: int = HORIZONTAL_ALIGNMENT_CENTER, modulate: Color = Color.WHITE) -> void:
+	PixelText.draw(self, Vector2(x, y), s, style, scale, align, modulate)
+
+
+func _blink() -> bool:
+	return fmod(time, 1.0) < 0.65
+
+
+func _rays(centre: Vector2 = Vector2(160, 80)) -> void:
+	draw_rect(Rect2(0, 0, 320, 240), RAY_A)
+	for i in 18:
+		var a := deg_to_rad(i * 20.0 + time * 2.0)
+		var b := a + deg_to_rad(10.0)
+		draw_colored_polygon(PackedVector2Array([centre, centre + Vector2.from_angle(a) * 500.0,
+			centre + Vector2.from_angle(b) * 500.0]), RAY_B)
+
+
+func _frames(id: String, kit: PackedColorArray = PackedColorArray(), trim: PackedColorArray = PackedColorArray(),
+		shades := false) -> Dictionary:
+	var prof: CharacterProfile = chars[id]
+	var key := "%s|%s|%s" % [id, str(kit), shades]
+	if not _sprites.has(key):
+		var set_name := prof.sprite_set + ("_shades" if shades else "")
+		_sprites[key] = SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
+			"kit": kit if not kit.is_empty() else prof.kit_ramp, "trim": trim if not trim.is_empty() else prof.trim_ramp})
+	return _sprites[key]
+
+
+## Draws a sprite standing with its feet at (x, feet_y); face 1 looks right, -1 left.
+func _sprite(frames: Dictionary, frame: String, x: float, feet_y: float, face: int = 1,
+		modulate: Color = Color.WHITE, scale: int = 1) -> void:
+	if frames.is_empty():
+		return
+	var fr: Dictionary = frames.get(frame, frames["idle"])
+	draw_set_transform(Vector2(floorf(x), floorf(feet_y)), 0, Vector2(float(face * scale), float(scale)))
+	draw_texture(fr["tex"], Vector2(-float(fr["ax"]), -1.0 - float(fr["ay"])), modulate)
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+func _shadow(x: float, feet_y: float, scale: int = 1) -> void:
+	draw_rect(Rect2(x - 7 * scale, feet_y, 14 * scale, 2 * scale), Color(0, 0, 0, 0.35))
+
+
+func _stage_name(st: StageData) -> String:
+	return Txt.get_text("name_" + st.id)
+
+
+## The stage's opponents, with Teo in place of whoever is Roc's partner (Castro's rule, 23 Dec 2026).
+func _opponents(st: StageData) -> Array:
+	var out := []
+	for prof: CharacterProfile in [st.opponent_1, st.opponent_2]:
+		out.append(chars["teo"] if prof.id == partner_id else prof)
+	return out
+
+
+func _pair(st: StageData) -> String:
+	var o := _opponents(st)
+	return Txt.get_text("pair", {"a": o[0].display_name, "b": o[1].display_name})
+
+
+## "D'EN POL" or "DE LA MARTA".
+func _of_name(prof: CharacterProfile) -> String:
+	return ("D'EN " if prof.article == "EN" else "DE LA ") + prof.display_name
+
+
+## The stage where a character is an opponent, or null (Teo, Roc).
+func _home_stage(id: String) -> StageData:
+	for st: StageData in stages:
+		if st.opponent_1.id == id or st.opponent_2.id == id:
+			return st
+	return null
+
+
+func _menu_list(keys: Array, y0: float, step: float, selected: int) -> void:
+	for i in keys.size():
+		var s := Txt.get_text(keys[i])
+		var y := y0 + i * step
+		if i == selected:
+			_t(160, y, s, "menu_sel", 2)
+			var w := PixelText.width(s) * 2
+			_t(160 - w / 2 - 22, y, "→", "menu_sel", 2, HORIZONTAL_ALIGNMENT_LEFT)
+		else:
+			_t(160, y, s, "menu", 2)
+
+
+# ----------------------------------------------------------------- screens
+
+func _draw_title() -> void:
+	_rays()
+	_t(160, 86, Txt.get_text("title"), "title", 4)
+	_t(160, 112, Txt.get_text("subtitle"), "menu", 2)
+	_shadow(138, 208, 2)
+	_shadow(184, 208, 2)
+	_sprite(_frames("roc"), "idle", 138, 208, 1, Color.WHITE, 2)
+	_sprite(_frames("teo"), "idle", 184, 208, -1, Color.WHITE, 2)
+	if _blink():
+		_t(160, 222, Txt.get_text("press_enter"), "hud_sel")
+	_t(160, 234, Txt.get_text("year"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_menu() -> void:
+	_rays()
+	_t(160, 62, Txt.get_text("title"), "title", 3)
+	_menu_list(MENU_KEYS, 116, 28, cursor)
+	_t(160, 232, Txt.get_text("hint_updown"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_level() -> void:
+	_rays()
+	_t(160, 48, Txt.get_text("level_title"), "banner", 2)
+	var keys := []
+	for id in LEVEL_IDS:
+		keys.append("level_" + id)
+	_menu_list(keys, 100, 28, cursor)
+	_t(160, 186, Txt.get_text("level_desc_" + LEVEL_IDS[cursor]), "hud")
+	_t(160, 232, Txt.get_text("hint_updown"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_partner() -> void:
+	_rays()
+	_t(160, 30, Txt.get_text("partner_title"), "banner", 2)
+	var sel: String = partners[cursor]
+	var n := partners.size()
+	var step := 34.0
+	var x0 := 160.0 - step * (n - 1) / 2.0
+	var feet := 112.0
+	var bx := x0 + step * cursor
+	draw_rect(Rect2(bx - 15, 52, 30, 64), PANEL)
+	draw_rect(Rect2(bx - 15, 52, 30, 64), PixelText.SELECTED, false, 1.0)
+	for i in n:
+		var id: String = partners[i]
+		var x := x0 + step * i
+		_shadow(x, feet)
+		_sprite(_frames(id), "idle", x, feet, 1, Color.WHITE if i == cursor else Color(0.55, 0.55, 0.7))
+	var prof: CharacterProfile = chars[sel]
+	_t(160, 138, prof.display_name, "menu_sel", 2)
+	var home := _home_stage(sel)
+	var sub := Txt.get_text("partner_teo") if home == null else Txt.get_text("partner_rival", {"a_lloc": Txt.get_text("at_" + home.id)})
+	_t(160, 150, sub, "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	var attrs := [["attr_velocitat", prof.velocitat], ["attr_salt", prof.salt], ["attr_potencia", prof.potencia], ["attr_defensa", prof.defensa]]
+	for k in attrs.size():
+		var y := 166.0 + k * 11.0
+		_t(138, y, Txt.get_text(attrs[k][0]), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT)
+		for p in 10:
+			draw_rect(Rect2(146 + p * 8, y - 6, 6, 5), PIP_ON if p < int(attrs[k][1]) else PIP_OFF)
+	if home != null:
+		var at := Txt.get_text("at_" + home.id)
+		_t(160, 214, Txt.get_text("partner_swap_1", {"a_lloc": at}), "hud_sel")
+		_t(160, 224, Txt.get_text("partner_swap_2", {"de_nom": _of_name(prof)}), "hud_sel")
+	_t(160, 237, Txt.get_text("hint_leftright"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_card(i: int) -> void:
+	var st: StageData = stages[i]
+	var p: Vector2 = CARD_POS[i]
+	var locked := i == 4 and won < 4
+	draw_rect(Rect2(p - Vector2(1, 1), Vector2(CARD_W + 2, CARD_H + 2)), PixelText.BROWN)
+	if locked:
+		draw_texture(cards[st.id], p, Color(0.12, 0.12, 0.2))
+		_t(p.x + CARD_W / 2, p.y + 28, "?", "banner", 3)
+	else:
+		draw_texture(cards[st.id], p)
+	var cx := p.x + CARD_W / 2
+	_t(cx, p.y + CARD_H + 11, Txt.get_text("route_locked") if locked else _stage_name(st), "hud")
+	_t(cx, p.y + CARD_H + 21, "???" if locked else _pair(st), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	if i < won:
+		draw_rect(Rect2(p.x, p.y + 11, CARD_W, 14), Color(0, 0, 0, 0.55))
+		_t(cx, p.y + 22, Txt.get_text("route_won"), "banner")
+	elif i == stage_index and _blink():
+		draw_rect(Rect2(p - Vector2(2, 2), Vector2(CARD_W + 4, CARD_H + 4)), PixelText.SELECTED, false, 2.0)
+
+
+func _dots(a: Vector2, b: Vector2) -> void:
+	var n := int(a.distance_to(b) / 4.0)
+	for k in n + 1:
+		var q := a.lerp(b, float(k) / maxf(n, 1))
+		draw_rect(Rect2(q.floor() - Vector2(1, 1), Vector2(2, 2)), PixelText.CREAM)
+
+
+func _draw_route() -> void:
+	_rays()
+	_t(160, 30, Txt.get_text("route_title"), "banner", 2)
+	var c := CARD_POS
+	_dots(Vector2(c[0].x + CARD_W + 3, c[0].y + 18), Vector2(c[1].x - 4, c[1].y + 18))
+	_dots(Vector2(c[1].x + CARD_W + 3, c[1].y + 18), Vector2(c[2].x - 4, c[2].y + 18))
+	_dots(Vector2(c[2].x + CARD_W / 2, c[2].y + CARD_H + 26), Vector2(c[3].x + CARD_W / 2, c[3].y - 5))
+	_dots(Vector2(c[3].x - 4, c[3].y + 18), Vector2(c[4].x + CARD_W + 3, c[4].y + 18))
+	for i in 5:
+		_draw_card(i)
+	_t(12, 150, Txt.get_text("label_level"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_LEFT)
+	_t(12, 160, Txt.get_text("level_" + LEVEL_IDS[level]), "hud", 1, HORIZONTAL_ALIGNMENT_LEFT)
+	_t(12, 176, Txt.get_text("label_partner"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_LEFT)
+	_t(12, 186, chars[partner_id].display_name, "hud", 1, HORIZONTAL_ALIGNMENT_LEFT)
+	_t(160, 232, Txt.get_text("hint_play"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_vs() -> void:
+	var st: StageData = stages[stage_index]
+	draw_rect(Rect2(0, 0, 320, 240), Color(0, 0, 0, 0.45))
+	_t(160, 34, Txt.get_text(st.location_key), "hud")
+	var feet := 156.0
+	for k in 2:
+		var id: String = "roc" if k == 0 else partner_id
+		_shadow(52 + k * 32, feet)
+		_sprite(_frames(id), "idle", 52 + k * 32, feet, 1)
+	var opp := _opponents(st)
+	for k in 2:
+		var prof: CharacterProfile = opp[k]
+		_shadow(236 + k * 32, feet)
+		_sprite(_frames(prof.id, st.opponent_kit, st.opponent_trim, st.opponent_sunglasses), "idle", 236 + k * 32, feet, -1)
+	_t(68, 172, Txt.get_text("team_vs", {"a": "ROC", "b": chars[partner_id].display_name}), "hud")
+	_t(252, 172, Txt.get_text("team_vs", {"a": opp[0].display_name, "b": opp[1].display_name}), "hud")
+	_t(160, 128, Txt.get_text("vs"), "banner", 4)
+	_t(160, 198, Txt.get_text("route_level", {"nivell": Txt.get_text("level_" + LEVEL_IDS[level])}), "hud")
+	if _blink():
+		_t(160, 224, Txt.get_text("press_enter"), "hud_sel")
+
+
+func _draw_controls() -> void:
+	_rays()
+	_t(160, 34, Txt.get_text("controls_title"), "banner", 2)
+	var rows := [["ctl_move", ["ctl_move_d"]], ["ctl_jump", ["ctl_jump_d"]], ["ctl_z", ["ctl_z_d1", "ctl_z_d2", "ctl_z_d3"]],
+		["ctl_x", ["ctl_x_d1", "ctl_x_d2"]], ["ctl_esc", ["ctl_esc_d"]], ["ctl_f11", ["ctl_f11_d"]]]
+	var y := 60.0
+	for r in rows:
+		_t(18, y, Txt.get_text(r[0]), "hud_sel", 1, HORIZONTAL_ALIGNMENT_LEFT)
+		for d in r[1]:
+			_t(70, y, Txt.get_text(d), "hud", 1, HORIZONTAL_ALIGNMENT_LEFT)
+			y += 11.0
+		y += 4.0
+	_t(160, 206, Txt.get_text("ctl_rules"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	_t(160, 232, Txt.get_text("hint_back"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_credits() -> void:
+	_rays()
+	_t(160, 34, Txt.get_text("credits_title"), "banner", 2)
+	var y := 60.0
+	for k in ["cr_idea", "cr_code", "cr_music", "cr_flag"]:
+		_t(160, y, Txt.get_text(k), "hud_sel")
+		_t(160, y + 10, Txt.get_text(k + "_n"), "hud")
+		y += 27.0
+	_t(160, y + 4, Txt.get_text("cr_engine"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	_t(160, y + 30, Txt.get_text("cr_dedication"), "menu_sel", 1)
+	_t(160, 232, Txt.get_text("hint_back"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_defeat() -> void:
+	_rays()
+	_t(160, 70, Txt.get_text("defeat"), "banner_rival", 3)
+	_t(160, 102, Txt.get_text("defeat_1"), "hud")
+	_t(160, 126, Txt.get_text("at_puiggros"), "menu", 2)
+	var p := Vector2(116, 142)
+	draw_rect(Rect2(p - Vector2(1, 1), Vector2(CARD_W + 2, CARD_H + 2)), PixelText.BROWN)
+	draw_texture(cards["puiggros"], p)
+	_t(160, 230, Txt.get_text("hint_continue"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_unlock() -> void:
+	var st: StageData = stages[4]
+	draw_rect(Rect2(0, 0, 320, 240), Color(0, 0, 0, 0.35))
+	_t(160, 46, Txt.get_text("unlock_title"), "title", 3)
+	_t(160, 72, _stage_name(st), "menu_sel", 2)
+	var feet := 176.0
+	var opp := [st.opponent_1, st.opponent_2]
+	for k in 2:
+		var prof: CharacterProfile = opp[k]
+		_shadow(146 + k * 30, feet)
+		_sprite(_frames(prof.id, st.opponent_kit, st.opponent_trim, st.opponent_sunglasses), "idle", 146 + k * 30, feet, 1 if k == 0 else -1)
+	draw_rect(Rect2(0, 184, 320, 30), PANEL)
+	_t(160, 197, Txt.get_text("unlock_1"), "hud")
+	_t(160, 208, Txt.get_text("unlock_2"), "hud")
+	_t(160, 232, Txt.get_text("hint_continue"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+
+
+func _draw_champions() -> void:
+	_rays(Vector2(160, 150))
+	_t(160, 62, Txt.get_text("champions"), "title", 4)
+	var feet := 172.0
+	_shadow(136, feet, 2)
+	_shadow(186, feet, 2)
+	_sprite(_frames("roc"), "celebrate", 136, feet, 1, Color.WHITE, 2)
+	_sprite(_frames(partner_id), "celebrate", 186, feet, -1, Color.WHITE, 2)
+	_t(160, 196, Txt.get_text("team_vs", {"a": "ROC", "b": chars[partner_id].display_name}), "menu", 2)
+	_t(160, 209, Txt.get_text("champions_1"), "hud")
+	_t(160, 220, Txt.get_text("champions_2"), "hud_sel")
+	_t(160, 234, Txt.get_text("hint_menu"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)

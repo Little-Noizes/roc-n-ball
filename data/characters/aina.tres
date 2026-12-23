@@ -6,6 +6,7 @@
 script = ExtResource("1_prof")
 id = "aina"
 display_name = "AINA"
+article = "LA"
 kit_color = Color(0.110, 0.165, 0.486, 1)
 kit_trim = Color(0.957, 0.957, 0.957, 1)
 skin_color = Color(0.839, 0.627, 0.439, 1)

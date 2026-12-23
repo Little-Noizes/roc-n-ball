@@ -5,6 +5,8 @@ extends Resource
 
 @export var id: String = ""
 @export var display_name: String = ""
+## Catalan personal article before the name: "EN" (en Pol) or "LA" (la Marta).
+@export var article: String = "EN"
 @export_group("Look (placeholder art)")
 @export var kit_color: Color = Color("1d2b5a")
 @export var kit_trim: Color = Color.WHITE
