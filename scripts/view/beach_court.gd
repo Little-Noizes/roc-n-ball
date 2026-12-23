@@ -56,6 +56,11 @@ const LEVEL_PATHS := ["res://data/difficulty/facil.tres", "res://data/difficulty
 var levels: Array = []
 var level_index := 1
 var partner_skill: AISkill
+## Tournament mode (set by the game controller before the match enters the tree): no developer keys,
+## Enter after the result hands back to the tournament through match_finished.
+signal match_finished(won: bool)
+var tournament := false
+var config := {}     ## {"stage": index, "level": index, "partner": character id}
 
 
 func _ready() -> void:
@@ -69,6 +74,12 @@ func _ready() -> void:
 		profiles.append(load(path))
 	for path in STAGE_PATHS:
 		stages.append(load(path))
+	if not config.is_empty():
+		tournament = true
+		level_index = int(config.get("level", 0))
+		profiles[1] = load("res://data/characters/%s.tres" % config.get("partner", "teo"))
+		set_stage(int(config.get("stage", 0)))
+		return
 	var first := 0
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--stage="):
@@ -82,8 +93,8 @@ func set_stage(index: int) -> void:
 	ball_color = stage.ball_color
 	_set_scenery(stage.id)
 	profiles.resize(2)
-	profiles.append(stage.opponent_1)
-	profiles.append(stage.opponent_2)
+	for opp: CharacterProfile in [stage.opponent_1, stage.opponent_2]:
+		profiles.append(_stand_in(opp) if opp.id == profiles[1].id else opp)
 	for i in profiles.size():
 		var prof: CharacterProfile = profiles[i]
 		var opponent := i >= 2
@@ -95,6 +106,17 @@ func set_stage(index: int) -> void:
 			"kit": stage.opponent_kit if opponent else prof.kit_ramp,
 			"trim": stage.opponent_trim if opponent else prof.trim_ramp})
 	new_match()
+
+
+## Castro's rule (23 Dec 2026): if Roc's partner is one of this stage's opponents, Teo plays in their
+## place, with their attributes (and the stage kit), so the stage is as hard as before.
+func _stand_in(replaced: CharacterProfile) -> CharacterProfile:
+	var teo: CharacterProfile = (load("res://data/characters/teo.tres") as CharacterProfile).duplicate()
+	teo.velocitat = replaced.velocitat
+	teo.salt = replaced.salt
+	teo.potencia = replaced.potencia
+	teo.defensa = replaced.defensa
+	return teo
 
 
 func _set_scenery(id: String) -> void:
@@ -145,7 +167,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pause") and sim.state != MatchSim.State.OVER:
 		paused = not paused
 	elif event.is_action_pressed("confirm") and sim.state == MatchSim.State.OVER:
-		new_match()
+		if tournament:
+			match_finished.emit(sim.winner == 0)
+		else:
+			new_match()
+	elif tournament:
+		return
 	elif event.is_action_pressed("level"):
 		level_index = (level_index + 1) % levels.size()
 		new_match()
@@ -500,7 +527,7 @@ func _draw_result() -> void:
 	_text(Vector2(160, 107), "-", "hud", 1, HORIZONTAL_ALIGNMENT_CENTER)
 	_text(Vector2(168, 107), right)
 	_text(Vector2(160, 128), "%d - %d" % [sim.rules.score[0], sim.rules.score[1]], "score", 2, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(Vector2(160, 141), Txt.get_text("restart_prompt"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(160, 141), Txt.get_text("hint_continue" if tournament else "restart_prompt"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_hud() -> void:
@@ -520,10 +547,11 @@ func _draw_hud() -> void:
 	_r(bx + 1, 11, 2, 2, Color("2858c8"))
 
 	_text(Vector2(6, 35), Txt.get_text(stage.location_key))
-	# Prototype keys (stage, level) until the Phase 3 menus replace them.
-	var dim := Color(1, 1, 1, 0.75)
-	_text(Vector2(314, 225), Txt.get_text("prototype"), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
-	_text(Vector2(314, 236), Txt.get_text("level_hint", {"nivell": Txt.get_text(levels[level_index].name_key)}), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
+	# Developer keys (stage, level), only when the match screen is run on its own; the tournament uses the menus.
+	if not tournament:
+		var dim := Color(1, 1, 1, 0.75)
+		_text(Vector2(314, 225), Txt.get_text("prototype"), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
+		_text(Vector2(314, 236), Txt.get_text("level_hint", {"nivell": Txt.get_text(levels[level_index].name_key)}), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
 
 	if sim.state == MatchSim.State.SERVE:
 		_text(Vector2(160, 48), Txt.get_text("serve", {"name": sim.server.profile.display_name}), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER)

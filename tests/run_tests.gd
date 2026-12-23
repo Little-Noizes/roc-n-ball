@@ -64,6 +64,7 @@ func _initialize() -> void:
 		"test_lettering_renders",
 		"test_stages_and_sprites",
 		"test_animated_backgrounds",
+		"test_game_flow",
 	]
 	for name in tests:
 		var before := failed
@@ -928,6 +929,93 @@ func test_roster() -> void:
 		"Laura's overhead sweet spot, reach and body are 4 px higher")
 	var above := Vector2(240.0, np.body_height() + t.ball_radius + 2.0)
 	check(lp.body_hit(above, t.ball_radius) and not np.body_hit(above, t.ball_radius), "a ball just over a standard head hits Laura")
+
+
+func test_game_flow() -> void:
+	# The whole game as Castro set it out on 23 Dec: intro (black, Esc skips) → menu → level (Fàcil first)
+	# → partner (Teo first) → route → VS → match → next stage; four wins unlock Melbourne; a defeat goes
+	# back to Puiggròs; Teo stands in for a partner taken from a stage.
+	var game: Node = load("res://scenes/game.tscn").instantiate()
+	root.add_child(game)
+	if game.screens == null:
+		game._ready()      # _ready waits for the first frame when run from _initialize
+	game.match_ready_hook = func(c: Node) -> void:
+		if c.stage == null:
+			c._ready()
+	var S: Dictionary = game.S
+	check(game.state == S.INTRO and game.screens.screen == "intro", "the game opens on the intro (black until the video)")
+	game._process(31.0)
+	check(game.state == S.TITLE, "after 30 s the intro gives way to the title")
+	game._go(S.INTRO)
+	game.press("ui_cancel")
+	check(game.state == S.MENU and game.screens.cursor == 0, "Esc skips the intro to the menu, on TORNEIG")
+	game.press("ui_down")
+	game.press("ui_accept")
+	check(game.state == S.CONTROLS, "menu: CONTROLS opens the controls page")
+	game.press("ui_cancel")
+	game.press("ui_down")
+	game.press("ui_accept")
+	check(game.state == S.CREDITS, "menu: CRÈDITS opens the credits")
+	game.press("ui_cancel")
+	game.press("ui_up")
+	game.press("ui_up")
+	game.press("ui_accept")
+	check(game.state == S.LEVEL and game.screens.cursor == 0, "TORNEIG asks for the level, Fàcil first")
+	game.press("ui_accept")
+	check(game.state == S.PARTNER and game.screens.level == 0 and game.screens.partners[game.screens.cursor] == "teo",
+		"Fàcil chosen; partner screen opens on Teo")
+	for k in 7:
+		game.press("ui_right")
+	check(game.screens.partners[game.screens.cursor] == "pol", "swiping right seven times reaches Pol")
+	game.press("ui_left")
+	game.press("ui_right")
+	game.press("ui_accept")
+	check(game.state == S.ROUTE and game.screens.partner_id == "pol" and game.screens.stage_index == 0 and game.screens.won == 0,
+		"Pol chosen; the tournament starts at Puiggròs")
+	game.press("ui_accept")
+	check(game.state == S.VS, "Enter on the route shows the match-up")
+	game.press("ui_accept")
+	check(game.state == S.MATCH and game.court != null and game.court.tournament, "Enter starts the match in tournament mode")
+	if game.court != null:
+		check(game.court.level_index == 0 and game.court.profiles[1].id == "pol" and game.court.stage.id == "puiggros",
+			"the match uses the chosen level, partner and stage")
+	# Win Puiggròs, El Masnou and Menorca, then check Teo stands in for Pol at Barceloneta.
+	for k in 3:
+		game.on_match_finished(true)
+		check(game.state == S.ROUTE and game.screens.won == k + 1 and game.screens.stage_index == k + 1, "win %d: back to the route, next stage" % (k + 1))
+		game.press("ui_accept")
+		game.press("ui_accept")
+	check(game.court != null and game.court.stage.id == "barceloneta", "fourth match is at Barceloneta")
+	if game.court != null:
+		var ids := [game.court.profiles[2].id, game.court.profiles[3].id]
+		var pol: CharacterProfile = load("res://data/characters/pol.tres")
+		var stand: CharacterProfile = game.court.profiles[2] if ids[0] == "teo" else game.court.profiles[3]
+		check("teo" in ids and not ("pol" in ids) and stand.potencia == pol.potencia and stand.velocitat == pol.velocitat,
+			"at Barceloneta Teo plays in Pol's place with Pol's attributes (%s)" % str(ids))
+	game.on_match_finished(true)
+	check(game.state == S.UNLOCK and game.screens.stage_index == 4 and game.screens.won == 4, "four wins unlock Melbourne")
+	game.press("ui_accept")
+	check(game.state == S.ROUTE, "then the route shows the final")
+	game.press("ui_accept")
+	game.press("ui_accept")
+	check(game.court != null and game.court.stage.id == "melbourne", "the final is in Melbourne")
+	game.on_match_finished(true)
+	check(game.state == S.CHAMPIONS, "winning Melbourne: champions")
+	game.press("ui_accept")
+	check(game.state == S.MENU and game.screens.won == 0 and game.screens.stage_index == 0, "Enter after the champions page: back to the menu, tournament reset")
+	# A defeat sends the tournament back to Puiggròs.
+	game.press("ui_accept")
+	game.press("ui_accept")
+	game.press("ui_accept")
+	game.press("ui_accept")
+	game.on_match_finished(true)
+	game.press("ui_accept")
+	game.press("ui_accept")
+	game.on_match_finished(false)
+	check(game.state == S.DEFEAT and game.screens.stage_index == 0 and game.screens.won == 0, "a defeat: back to Puiggròs, no stages won")
+	game.press("ui_accept")
+	check(game.state == S.ROUTE, "Enter after the defeat page: the route, from Puiggròs")
+	game.queue_free()
 
 
 # ------------------------------------------------------------------ text

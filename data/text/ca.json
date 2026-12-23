@@ -106,5 +106,8 @@
 	"name_barceloneta": "BARCELONETA",
 	"name_melbourne": "MELBOURNE",
 	"label_level": "NIVELL",
-	"label_partner": "PARELLA"
+	"label_partner": "PARELLA",
+	"partner_swap": "{a_lloc}, EN TEO JUGARÀ AL LLOC {de_nom}",
+	"partner_player": "JUGADOR",
+	"partner_mate": "PARELLA"
 }

@@ -41,6 +41,13 @@ var _sprites: Dictionary = {}
 
 
 func _ready() -> void:
+	setup()
+
+
+## Loads the data once (also callable before the node is in the tree, as the tests do).
+func setup() -> void:
+	if not stages.is_empty():
+		return
 	for p in STAGE_PATHS:
 		stages.append(load(p))
 	for id in CHARACTERS:
@@ -57,6 +64,7 @@ func _ready() -> void:
 
 
 func show_screen(name: String) -> void:
+	setup()
 	screen = name
 	scenery.visible = false
 	if name == "vs" or name == "unlock":
@@ -84,7 +92,7 @@ func _draw() -> void:
 		"defeat": _draw_defeat()
 		"unlock": _draw_unlock()
 		"champions": _draw_champions()
-		_: draw_rect(Rect2(0, 0, 320, 240), Color.BLACK)
+		_: draw_rect(Rect2(0, 0, 320, 240), Color.BLACK)     # intro: black until Castro's video
 
 
 # ----------------------------------------------------------------- helpers
@@ -208,38 +216,110 @@ func _draw_level() -> void:
 	_t(160, 232, Txt.get_text("hint_updown"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 
 
+## Street Fighter style (Castro, 23 Dec): a strip of headshots to swipe through with ← →, Roc's portrait
+## on the left, the highlighted partner's on the right facing him, both names, and their attributes
+## side by side. Portraits: data/sprites/portrait_<id>.json, or Roc's recoloured until the headshots exist.
+const PORTRAIT_CROP := Rect2(6, 2, 54, 56)     ## part of the 66 x 64 portrait shown in the big panels (x2)
+const ICON_CROP := Rect2(27, 13, 26, 26)       ## part shown in the strip (x1)
+
+
+func _portrait(id: String) -> Texture2D:
+	var key := "portrait|" + id
+	if not _sprites.has(key):
+		var prof: CharacterProfile = chars[id]
+		var set_name := "portrait_" + id
+		if not FileAccess.file_exists("res://data/sprites/%s.json" % set_name):
+			set_name = "portrait_roc"
+		var fr := SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
+			"kit": chars["roc"].kit_ramp, "trim": chars["roc"].trim_ramp})
+		_sprites[key] = fr["portrait"]["tex"] if fr.has("portrait") else null
+	return _sprites[key]
+
+
+func _portrait_panel(id: String, x: float, y: float, face: int) -> void:
+	var size := PORTRAIT_CROP.size * 2.0
+	draw_rect(Rect2(x - 1, y - 1, size.x + 2, size.y + 2), PixelText.BROWN)
+	draw_rect(Rect2(x, y, size.x, size.y), PANEL)
+	var tex := _portrait(id)
+	if tex == null:
+		return
+	if face > 0:
+		draw_texture_rect_region(tex, Rect2(x, y, size.x, size.y), PORTRAIT_CROP)
+	else:
+		draw_set_transform(Vector2(x + size.x, y), 0, Vector2(-1, 1))
+		draw_texture_rect_region(tex, Rect2(0, 0, size.x, size.y), PORTRAIT_CROP)
+		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+func _pips(cx: float, y: float, value: int) -> void:
+	for p in 10:
+		draw_rect(Rect2(cx - 30 + p * 6, y - 5, 5, 4), PIP_ON if p < value else PIP_OFF)
+
+
+## Splits text into lines no wider than max_w pixels (scale 1).
+func _wrap(text: String, max_w: int) -> Array:
+	var lines := []
+	var cur := ""
+	for word in text.split(" "):
+		var t := word if cur == "" else cur + " " + word
+		if PixelText.width(t) <= max_w or cur == "":
+			cur = t
+		else:
+			lines.append(cur)
+			cur = word
+	if cur != "":
+		lines.append(cur)
+	return lines
+
+
 func _draw_partner() -> void:
 	_rays()
-	_t(160, 30, Txt.get_text("partner_title"), "banner", 2)
+	_t(160, 20, Txt.get_text("partner_title"), "banner", 2)
 	var sel: String = partners[cursor]
 	var n := partners.size()
-	var step := 34.0
-	var x0 := 160.0 - step * (n - 1) / 2.0
-	var feet := 112.0
-	var bx := x0 + step * cursor
-	draw_rect(Rect2(bx - 15, 52, 30, 64), PANEL)
-	draw_rect(Rect2(bx - 15, 52, 30, 64), PixelText.SELECTED, false, 1.0)
+	# Strip of headshots.
+	var x0 := 160.0 - (n * 28 - 2) / 2.0
 	for i in n:
-		var id: String = partners[i]
-		var x := x0 + step * i
-		_shadow(x, feet)
-		_sprite(_frames(id), "idle", x, feet, 1, Color.WHITE if i == cursor else Color(0.55, 0.55, 0.7))
+		var x := x0 + i * 28
+		draw_rect(Rect2(x - 1, 23, 28, 28), PixelText.BROWN)
+		draw_rect(Rect2(x, 24, 26, 26), PANEL)
+		var tex := _portrait(partners[i])
+		if tex != null:
+			draw_texture_rect_region(tex, Rect2(x, 24, 26, 26), ICON_CROP, Color.WHITE if i == cursor else Color(0.5, 0.5, 0.62))
+	var sx := x0 + cursor * 28
+	if _blink():
+		draw_rect(Rect2(sx - 2, 22, 30, 30), PixelText.SELECTED, false, 2.0)
+	_t(x0 - 8, 41, "←", "hud_sel", 1, HORIZONTAL_ALIGNMENT_RIGHT)
+	_t(x0 + n * 28 + 6, 41, "→", "hud_sel", 1, HORIZONTAL_ALIGNMENT_LEFT)
+	# Big portraits: Roc on the left facing right, the partner on the right facing him.
+	_portrait_panel("roc", 4, 64, 1)
+	_portrait_panel(sel, 208, 64, -1)
+	_t(58, 60, Txt.get_text("partner_player"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	_t(262, 60, Txt.get_text("partner_mate"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	_t(58, 192, "ROC", "menu", 2)
+	_t(262, 192, chars[sel].display_name, "menu_sel", 2)
+	# Middle: who the partner is, and the swap note for stage players.
 	var prof: CharacterProfile = chars[sel]
-	_t(160, 138, prof.display_name, "menu_sel", 2)
 	var home := _home_stage(sel)
-	var sub := Txt.get_text("partner_teo") if home == null else Txt.get_text("partner_rival", {"a_lloc": Txt.get_text("at_" + home.id)})
-	_t(160, 150, sub, "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
-	var attrs := [["attr_velocitat", prof.velocitat], ["attr_salt", prof.salt], ["attr_potencia", prof.potencia], ["attr_defensa", prof.defensa]]
-	for k in attrs.size():
-		var y := 166.0 + k * 11.0
-		_t(138, y, Txt.get_text(attrs[k][0]), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT)
-		for p in 10:
-			draw_rect(Rect2(146 + p * 8, y - 6, 6, 5), PIP_ON if p < int(attrs[k][1]) else PIP_OFF)
-	if home != null:
-		var at := Txt.get_text("at_" + home.id)
-		_t(160, 214, Txt.get_text("partner_swap_1", {"a_lloc": at}), "hud_sel")
-		_t(160, 224, Txt.get_text("partner_swap_2", {"de_nom": _of_name(prof)}), "hud_sel")
-	_t(160, 237, Txt.get_text("hint_leftright"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	var lines: Array
+	if home == null:
+		lines = _wrap(Txt.get_text("partner_teo"), 92)
+	else:
+		lines = _wrap(Txt.get_text("partner_swap", {"a_lloc": Txt.get_text("at_" + home.id), "de_nom": _of_name(prof)}), 92)
+	_t(160, 96, "+", "banner", 3)
+	var ly := 124.0
+	for l in lines:
+		_t(160, ly, l, "hud_sel" if home != null else "hud")
+		ly += 10.0
+	# Attributes side by side: Roc's pips left, the partner's right, names of the attributes between.
+	var roc: CharacterProfile = chars["roc"]
+	var rows := [["attr_velocitat", roc.velocitat, prof.velocitat], ["attr_salt", roc.salt, prof.salt],
+		["attr_potencia", roc.potencia, prof.potencia], ["attr_defensa", roc.defensa, prof.defensa]]
+	for k in rows.size():
+		var y := 204.0 + k * 10.0
+		_t(160, y, Txt.get_text(rows[k][0]), "hud")
+		_pips(58, y, rows[k][1])
+		_pips(262, y, rows[k][2])
 
 
 func _draw_card(i: int) -> void:
