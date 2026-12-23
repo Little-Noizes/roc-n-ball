@@ -1,0 +1,61 @@
+class_name AnimatedBackground
+extends Node2D
+## Plays an animated stage background: the layers in assets/backgrounds/animated/<stage>/scene.json,
+## built by tools/backgrounds/build_animated.py. Drawing only; it never touches the match or its random seed.
+## Not used by the match yet: Castro approves the preview clips first.
+
+const DIR := "res://assets/backgrounds/animated/"
+
+var time := 0.0
+var _layers: Array = []
+var _textures: Array[Texture2D] = []
+
+
+func load_stage(stage: String) -> bool:
+	_layers.clear()
+	_textures.clear()
+	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(DIR + stage + "/scene.json"))
+	if data == null:
+		push_error("No animated background for " + stage)
+		return false
+	for layer: Dictionary in data["layers"]:
+		_textures.append(load(DIR + stage + "/" + layer["src"]))
+		_layers.append(layer)
+	queue_redraw()
+	return true
+
+
+func _process(delta: float) -> void:
+	time += delta
+	queue_redraw()
+
+
+func _draw() -> void:
+	for i in _layers.size():
+		var l: Dictionary = _layers[i]
+		var size := Vector2(l["w"], l["h"])
+		var at := (Vector2(l["x"], l["y"]) + offset_at(l, time)).floor()
+		draw_texture_rect_region(_textures[i], Rect2(at, size), Rect2(Vector2(0, frame_at(l, time) * size.y), size))
+
+
+static func frame_at(l: Dictionary, t: float) -> int:
+	var step := int(t * float(l["fps"]))
+	if l.has("seq"):
+		return int(l["seq"][step % l["seq"].size()])
+	return step % int(l["n"])
+
+
+## Position along the layer's looping path, straight lines between its points.
+static func offset_at(l: Dictionary, t: float) -> Vector2:
+	if not l.has("path"):
+		return Vector2.ZERO
+	var path: Array = l["path"]
+	var u := fmod(t, float(l["period"]))
+	for i in range(1, path.size()):
+		if u <= path[i][0]:
+			var a: Array = path[i - 1]
+			var b: Array = path[i]
+			var span: float = b[0] - a[0]
+			var k: float = (u - a[0]) / span if span > 0.0 else 1.0
+			return Vector2(a[1], a[2]).lerp(Vector2(b[1], b[2]), k)
+	return Vector2(path[-1][1], path[-1][2])
