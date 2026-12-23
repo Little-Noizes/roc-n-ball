@@ -17,7 +17,13 @@ import base64, json, os, sys
 import numpy as np
 from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
-from restyle_heads import restyle, mane_to_hair, FRAMES
+from restyle_heads import restyle, mane_to_hair, FRAMES, SIDE, FRONT
+from heads_v2 import SIDE_V2
+
+# heads v2 (24 Dec 2026): Roc's face pattern in each character's own hair; front view (the set frame) borrows
+# the closest old style for now
+SIDE.update(SIDE_V2)
+FRONT.update({'straight': FRONT['long'], 'ponytail': FRONT['long'], 'spiky': FRONT['short'], 'mullet': FRONT['short']})
 
 CUT = sys.argv[1] if len(sys.argv) > 1 else 'assets/reference/characters/cut1'
 OUT = sys.argv[2] if len(sys.argv) > 2 else 'data/sprites'
@@ -59,6 +65,8 @@ def stretch(lab, labels, frame, n):
     idx = [k0 + (k1 - k0) // 3, k0 + (k1 - k0) // 2, k1 + (foot - k1) // 3, k1 + 2 * (foot - k1) // 3]
     return _repeat_at(lab, idx[:n], 0), 0, n
 
+for _style in SIDE_V2:
+    SETS[_style] = (_style, False)
 for _style in ('long', 'short', 'buzz', 'medium'):
     SETS[_style] = (_style, False)
     SETS[_style + '_shades'] = (_style, True)
