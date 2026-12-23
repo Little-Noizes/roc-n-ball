@@ -6,7 +6,6 @@ extends Node2D
 ## Phase 3 replaces both with the tournament menus; Phase 4 replaces the stand-in art.
 
 const TUNING: Tuning = preload("res://data/tuning.tres")
-const FONT: Font = preload("res://assets/fonts/roc_font.fnt")
 const PROFILE_PATHS := [
 	"res://data/characters/roc.tres",
 	"res://data/characters/teo.tres",
@@ -38,7 +37,7 @@ var profiles: Array = []
 var paused := false
 var anim_time := 0.0
 var banner := ""
-var banner_color := Color.WHITE
+var banner_style := "banner"
 var banner_time := 0.0
 var land_mark_x := -1.0
 var land_mark_in := true
@@ -164,14 +163,14 @@ func _on_point(team: int, reason: String, land_x: float) -> void:
 		banner = Txt.get_text("net")
 	else:
 		banner = Txt.get_text("point")
-	banner_color = GOLD if team == 0 else Color("ff7060")
+	banner_style = "banner" if team == 0 else "banner_rival"
 	banner_time = t.point_pause
 
 
 func _on_contact(_p: PlayerBody, shot: String, _q: float) -> void:
 	if shot == "block":
 		banner = Txt.get_text("call_bloqueig")
-		banner_color = Color.WHITE
+		banner_style = "banner_cool"
 		banner_time = 0.8
 
 
@@ -467,18 +466,8 @@ func _draw_player_placeholder(p: PlayerBody) -> void:
 
 # ----------------------------------------------------------------- HUD and text
 
-func _text(pos: Vector2, s: String, c: Color, size: int = 12, align: int = HORIZONTAL_ALIGNMENT_LEFT) -> void:
-	var x := pos.x
-	if align != HORIZONTAL_ALIGNMENT_LEFT:
-		var w := FONT.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x
-		x -= w if align == HORIZONTAL_ALIGNMENT_RIGHT else floorf(w / 2.0)
-	# Dark outline all round, so text reads over busy scenery.
-	var step := size / 12
-	var o := Vector2(floorf(x), floorf(pos.y))
-	var ink := Color(0.04, 0.03, 0.08, 0.85 * c.a)
-	for d in [Vector2(-1, 0), Vector2(1, 0), Vector2(0, -1), Vector2(0, 1), Vector2(1, 1), Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1)]:
-		draw_string(FONT, o + d * step, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, ink)
-	draw_string(FONT, o, s, HORIZONTAL_ALIGNMENT_LEFT, -1, size, c)
+func _text(pos: Vector2, s: String, style: String = "hud", scale: int = 1, align: int = HORIZONTAL_ALIGNMENT_LEFT, modulate: Color = Color.WHITE) -> void:
+	PixelText.draw(self, pos, s, style, scale, align, modulate)
 
 
 ## Match won or lost: the result, the final score and who played. Placeholder look until Phase 4.
@@ -488,13 +477,14 @@ func _draw_result() -> void:
 	_r(40, 62, 240, 84, Color(0.03, 0.05, 0.12, 0.82))
 	_r(40, 62, 240, 1, accent)
 	_r(40, 145, 240, 1, accent)
-	_text(Vector2(160, 88), Txt.get_text("victory" if won else "defeat"), accent, 24, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(160, 90), Txt.get_text("victory" if won else "defeat"), "banner" if won else "banner_rival", 2, HORIZONTAL_ALIGNMENT_CENTER)
 	var left := Txt.get_text("team_vs", {"a": profiles[0].display_name, "b": profiles[1].display_name})
 	var right := Txt.get_text("team_vs", {"a": profiles[2].display_name, "b": profiles[3].display_name})
-	_text(Vector2(150, 108), left, Color("a8c0ff"), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(170, 108), right, Color("ffb0a8"))
-	_text(Vector2(160, 124), "%d - %d" % [sim.rules.score[0], sim.rules.score[1]], GOLD, 24, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(Vector2(160, 140), Txt.get_text("restart_prompt"), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(152, 107), left, "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT)
+	_text(Vector2(160, 107), "-", "hud", 1, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(168, 107), right)
+	_text(Vector2(160, 128), "%d - %d" % [sim.rules.score[0], sim.rules.score[1]], "score", 2, HORIZONTAL_ALIGNMENT_CENTER)
+	_text(Vector2(160, 141), Txt.get_text("restart_prompt"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_CENTER)
 
 
 func _draw_hud() -> void:
@@ -503,31 +493,31 @@ func _draw_hud() -> void:
 	_r(0, 20, 320, 1, GOLD)
 	var left_name := Txt.get_text("team_vs", {"a": profiles[0].display_name, "b": profiles[1].display_name})
 	var right_name := Txt.get_text("team_vs", {"a": profiles[2].display_name, "b": profiles[3].display_name})
-	_text(Vector2(4, 13), left_name, Color("a8c0ff"))
-	_text(Vector2(316, 13), right_name, Color("ffb0a8"), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	var s0 := "%02d" % rules.score[0]
-	var s1 := "%02d" % rules.score[1]
-	_text(Vector2(152, 17), s0, GOLD, 24, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(160, 15), "-", Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
-	_text(Vector2(168, 17), s1, GOLD, 24)
+	_text(Vector2(6, 17), left_name)
+	_text(Vector2(314, 17), right_name, "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT)
+	var score := "%02d - %02d" % [rules.score[0], rules.score[1]]
+	_text(Vector2(160, 19), score, "score", 2, HORIZONTAL_ALIGNMENT_CENTER)
 	# Serving team: a small ball beside its score.
-	var bx := 120.0 if rules.serving_team == 0 else 196.0
-	_r(bx, 8, 4, 4, Color.WHITE)
-	_r(bx + 1, 9, 2, 2, Color("2858c8"))
+	var half := floorf(PixelText.width(score) * 2 / 2.0)
+	var bx := 160.0 - half - 9.0 if rules.serving_team == 0 else 160.0 + half + 5.0
+	_r(bx, 10, 4, 4, Color.WHITE)
+	_r(bx + 1, 11, 2, 2, Color("2858c8"))
 
-	_text(Vector2(316, 32), Txt.get_text("prototype"), Color(1, 1, 1, 0.7), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(316, 44), Txt.get_text("level_hint", {"nivell": Txt.get_text(levels[level_index].name_key)}), Color(1, 1, 1, 0.7), 12, HORIZONTAL_ALIGNMENT_RIGHT)
-	_text(Vector2(4, 32), Txt.get_text(stage.location_key), Color(1, 1, 1, 0.85))
+	_text(Vector2(6, 35), Txt.get_text(stage.location_key))
+	# Prototype keys (stage, level) until the Phase 3 menus replace them.
+	var dim := Color(1, 1, 1, 0.75)
+	_text(Vector2(314, 225), Txt.get_text("prototype"), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
+	_text(Vector2(314, 236), Txt.get_text("level_hint", {"nivell": Txt.get_text(levels[level_index].name_key)}), "hud", 1, HORIZONTAL_ALIGNMENT_RIGHT, dim)
 
 	if sim.state == MatchSim.State.SERVE:
-		_text(Vector2(160, 46), Txt.get_text("serve", {"name": sim.server.profile.display_name}), Color.WHITE, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(160, 48), Txt.get_text("serve", {"name": sim.server.profile.display_name}), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER)
 		if sim.server.is_human:
-			_text(Vector2(160, 58), Txt.get_text("serve_prompt"), GOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+			_text(Vector2(160, 60), Txt.get_text("serve_prompt"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_CENTER)
 	if banner_time > 0.0 and banner != "":
-		_text(Vector2(160, 92), banner, banner_color, 24, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(160, 92), banner, banner_style, 2, HORIZONTAL_ALIGNMENT_CENTER)
 	if sim.state == MatchSim.State.OVER:
 		_draw_result()
 	if paused:
 		_r(0, 21, 320, 219, Color(0, 0, 0, 0.5))
-		_text(Vector2(160, 110), Txt.get_text("pause"), Color.WHITE, 24, HORIZONTAL_ALIGNMENT_CENTER)
-		_text(Vector2(160, 128), Txt.get_text("pause_prompt"), GOLD, 12, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(160, 110), Txt.get_text("pause"), "banner", 2, HORIZONTAL_ALIGNMENT_CENTER)
+		_text(Vector2(160, 128), Txt.get_text("pause_prompt"), "hud_sel", 1, HORIZONTAL_ALIGNMENT_CENTER)

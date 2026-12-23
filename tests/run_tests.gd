@@ -49,6 +49,7 @@ func _initialize() -> void:
 		"test_ai_matches",
 		"test_ai_levels",
 		"test_catalan_text_renders",
+		"test_lettering_renders",
 		"test_stages_and_sprites",
 	]
 	for name in tests:
@@ -84,8 +85,7 @@ func test_assets_load() -> void:
 	check(t != null and t.net_height > 0.0, "tuning.tres loads")
 	for p in profiles:
 		check(p is CharacterProfile and p.display_name != "", "character profile loads")
-	var font = load("res://assets/fonts/roc_font.fnt")
-	check(font is FontFile, "pixel font loads")
+	check(PixelText.glyph_count() >= 60, "lettering glyph data loads (%d glyphs)" % PixelText.glyph_count())
 	var scene = load("res://scenes/beach_court.tscn")
 	check(scene is PackedScene, "match scene loads")
 	if scene is PackedScene:
@@ -869,10 +869,9 @@ func test_jump_heights_by_level() -> void:
 # ------------------------------------------------------------------ text
 
 func test_catalan_text_renders() -> void:
-	var font: FontFile = load("res://assets/fonts/roc_font.fnt")
-	var required := "àèéíïòóúüçÀÈÉÍÏÒÓÚÜÇ·"
+	var required := "àèéíïòóúüçÀÈÉÍÏÒÓÚÜÇ·’"
 	for ch in required:
-		check(font.has_char(ch.unicode_at(0)), "font has Catalan character '%s'" % ch)
+		check(PixelText.has_char(ch), "lettering has Catalan character '%s'" % ch)
 	var missing := {}
 	var all := Txt.all()
 	check(all.size() > 5, "text file loads")
@@ -881,13 +880,70 @@ func test_catalan_text_renders() -> void:
 		var re := RegEx.create_from_string("\\{[a-z_]+\\}")
 		s = re.sub(s, "", true)
 		for ch in s:
-			if not font.has_char(ch.unicode_at(0)):
+			if not PixelText.has_char(ch):
 				missing[ch] = key
 	for p in profiles:
 		for ch in p.display_name:
-			if not font.has_char(ch.unicode_at(0)):
+			if not PixelText.has_char(ch):
 				missing[ch] = p.id
+	for id in ALL_CHARACTERS:
+		var prof: CharacterProfile = load("res://data/characters/%s.tres" % id)
+		for ch in prof.display_name:
+			if not PixelText.has_char(ch):
+				missing[ch] = prof.id
 	check(missing.is_empty(), "every on-screen character has a glyph (missing: %s)" % str(missing))
+
+
+func test_lettering_renders() -> void:
+	# Accented capitals carry their accent above the cap, the cedilla below, and lower case draws as capitals.
+	var a := PixelText.render_image("A", "hud", 1)
+	var a_acc := PixelText.render_image("À", "hud", 1)
+	check(_ink_top(a_acc) < _ink_top(a), "À has its accent above the A")
+	var c := PixelText.render_image("C", "hud", 1)
+	var c_ced := PixelText.render_image("Ç", "hud", 1)
+	check(_ink_bottom(c_ced) > _ink_bottom(c), "Ç has its cedilla below the C")
+	check(PixelText.width("roc n’ ball") == PixelText.width("ROC N' BALL"), "lower case and ’ draw as capitals and '")
+	# Scale 2 doubles the letters but keeps the outline 1 px, as on the approved sheet.
+	var w1 := PixelText.width("QUATRE TOCS!")
+	var img2 := PixelText.render_image("QUATRE TOCS!", "banner", 2)
+	check(img2.get_width() == w1 * 2 + 2 * PixelText.pad(2), "scale 2 image is twice the letter width plus padding")
+	var p := PixelText.pad(2)
+	var cap_top := p + 2 * 2
+	# Left edge of the Q at mid height: outline pixel just outside the ink, then the face.
+	var y := cap_top + 6
+	var x0 := -1
+	for x in img2.get_width():
+		if img2.get_pixel(x, y).a > 0.5:
+			x0 = x
+			break
+	check(x0 == p - 1 and img2.get_pixel(x0, y).is_equal_approx(PixelText.BROWN) and img2.get_pixel(x0 + 1, y).is_equal_approx(PixelText.CREAM),
+		"outline is 1 px at scale 2, face cream at the top half")
+	var low := cap_top + 7 * 2 - 2
+	var orange := false
+	for x in img2.get_width():
+		if img2.get_pixel(x, low).is_equal_approx(PixelText.ORANGE):
+			orange = true
+			break
+	check(orange, "banner letters turn orange in the lower band")
+	# Every glyph is the full 11 rows and the space has width.
+	check(PixelText.width(" ") >= 3, "space has width")
+	check(PixelText.cap_height(1) == 7 and PixelText.cap_height(2) == 14, "cap height 7 px, 14 px at scale 2")
+
+
+func _ink_top(img: Image) -> int:
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).is_equal_approx(PixelText.CREAM):
+				return y
+	return -1
+
+
+func _ink_bottom(img: Image) -> int:
+	for y in range(img.get_height() - 1, -1, -1):
+		for x in img.get_width():
+			if img.get_pixel(x, y).is_equal_approx(PixelText.CREAM):
+				return y
+	return -1
 
 
 # ------------------------------------------------------------------ stages and sprites (visual preview)
