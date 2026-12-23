@@ -12,6 +12,11 @@ extends Resource
 @export var hair_color: Color = Color("f2d35a")
 @export var long_hair: bool = false
 @export var sunglasses: bool = false
+## Extra height in px over the standard 46 px body (Laura +4, "the tallest player"). Raises the hands,
+## the contact sweet spots, the block and the body box with the sprite, so play matches the picture.
+@export var height_bonus: int = 0
+## Can be picked as Roc's partner in the menu (Phase 3). Teo is the default partner.
+@export var partner_selectable: bool = false
 @export_group("Sprites")
 ## Sprite set in res://data/sprites/ (see tools/sprites/): Roc's body and moves with this character's head.
 @export var sprite_set: String = "roc"

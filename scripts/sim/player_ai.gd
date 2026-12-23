@@ -119,7 +119,7 @@ func _plan() -> void:
 			role = "leave"            # clearly out: let it drop
 			_base()
 			return
-		var i := _intercept(t.sweet_height_z)
+		var i := _intercept(me.sweet_z_height())
 		var ix := sim.path[i].x
 		var recv_x := ix - dir * t.sweet_forward_z
 		if _i_take_it(i, mate):
@@ -148,14 +148,14 @@ func _plan() -> void:
 		if last_me:
 			# Wait for the set behind the setter, out of the set's path towards the net.
 			role = "approach"
-			var bx := sim.path[_intercept(t.sweet_height_z)].x
+			var bx := sim.path[_intercept(me.sweet_z_height())].x
 			var setter_x := bx - dir * t.sweet_forward_z
 			var want := minf(t.net_x - dir * (t.set_target_from_net + 30.0), setter_x - dir * 22.0) if dir > 0.0 \
 				else maxf(t.net_x - dir * (t.set_target_from_net + 30.0), setter_x - dir * 22.0)
 			target_x = want
 		else:
 			role = "set"
-			target_x = sim.path[_intercept(t.sweet_height_z)].x - dir * t.sweet_forward_z
+			target_x = sim.path[_intercept(me.sweet_z_height())].x - dir * t.sweet_forward_z
 		return
 	# touches == 2: third contact.
 	if last_me:
@@ -164,7 +164,7 @@ func _plan() -> void:
 		return
 	var js := me.jump_speed()
 	var jump_h := js * js / (2.0 * t.player_gravity)
-	var ia := _intercept(jump_h + t.sweet_height_x, 56.0)
+	var ia := _intercept(jump_h + me.sweet_x_height(), 56.0)
 	var t_up := int(round(js / t.player_gravity / MatchSim.DT))
 	if ia >= 0:
 		var ax := sim.path[ia].x
@@ -176,7 +176,7 @@ func _plan() -> void:
 			jump_at = ia - t_up
 			return
 	role = "return"
-	target_x = sim.path[_intercept(t.sweet_height_z)].x - dir * t.sweet_forward_z
+	target_x = sim.path[_intercept(me.sweet_z_height())].x - dir * t.sweet_forward_z
 
 
 ## A spot near `want` that keeps out of the way of a teammate at mate_x playing a ball at ball_x.
@@ -240,7 +240,7 @@ func _intercept(h: float, max_from_net: float = INF) -> int:
 
 
 func _fall_x() -> float:
-	var head := t.player_height + t.ball_radius + 4.0
+	var head := me.body_height() + t.ball_radius + 4.0
 	var start := maxi(sim.path_now(), 1)
 	for i in range(start, sim.path.size()):
 		var p := sim.path[i]
@@ -303,7 +303,7 @@ func _earliest_play(p: PlayerBody, react: float) -> int:
 		var bp := sim.path[i]
 		if not sim.is_on_side(bp.x, p.team):
 			continue
-		if bp.y < t.reach_low + 2.0 or bp.y > t.reach_high - 4.0:
+		if bp.y < t.reach_low + 2.0 or bp.y > p.reach_top() - 4.0:
 			continue
 		if _can_reach(p, i, react):
 			return i
@@ -360,7 +360,7 @@ func _execute() -> void:
 				# (not a ball rising past me, which will come back down).
 				var passing := role == "receive" and ball.vel.y <= 40.0 \
 					and not me.ball_in_reach(ball.pos + ball.vel * (4.0 * MatchSim.DT))
-				if ball.pos.y - me.h <= t.sweet_height_z + press_offset or passing:
+				if ball.pos.y - me.h <= me.sweet_z_height() + press_offset or passing:
 					me.in_z = true
 		"attack":
 			if jump_at >= 0 and sim.path_now() >= jump_at and me.on_ground:
@@ -368,9 +368,9 @@ func _execute() -> void:
 				jump_at = -1
 			if me.ball_in_reach(ball.pos):
 				var rel := ball.pos.y - me.h
-				if not me.on_ground and rel <= t.sweet_height_x + press_offset:
+				if not me.on_ground and rel <= me.sweet_x_height() + press_offset:
 					me.in_x = true
-				elif me.on_ground and jump_at < 0 and rel <= t.sweet_height_z + press_offset:
+				elif me.on_ground and jump_at < 0 and rel <= me.sweet_z_height() + press_offset:
 					me.in_z = true    # missed the jump: just get it over
 
 

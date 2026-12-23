@@ -61,6 +61,29 @@ func run_speed() -> float:
 
 
 ## Attribute 1..10 to a multiplier around 1.0 (5 = 1.0); per_point is the change per point.
+## Extra height over the standard body, from the character (0 for most).
+func extra_height() -> float:
+	return float(profile.height_bonus) if profile else 0.0
+
+
+func body_height() -> float:
+	return t.player_height + extra_height()
+
+
+## Height above the feet of the chest sweet spot (Z) and the overhead one (X); the chest rises with
+## three quarters of any extra height, the hands with all of it.
+func sweet_z_height() -> float:
+	return t.sweet_height_z + extra_height() * 0.75
+
+
+func sweet_x_height() -> float:
+	return t.sweet_height_x + extra_height()
+
+
+func reach_top() -> float:
+	return t.reach_high + extra_height()
+
+
 static func attr_scale(value: int, per_point: float) -> float:
 	return 1.0 + float(value - 5) * per_point
 
@@ -222,8 +245,8 @@ func sweet_spot(kind: int) -> Vector2:
 	if dive_left > 0.0:
 		return Vector2(x + dive_dir * 16.0, h + 8.0)
 	if kind == Swing.X:
-		return Vector2(x + facing * t.sweet_forward_x, h + t.sweet_height_x)
-	return Vector2(x + facing * t.sweet_forward_z, h + t.sweet_height_z)
+		return Vector2(x + facing * t.sweet_forward_x, h + sweet_x_height())
+	return Vector2(x + facing * t.sweet_forward_z, h + sweet_z_height())
 
 
 func ball_in_reach(ball_pos: Vector2) -> bool:
@@ -231,7 +254,7 @@ func ball_in_reach(ball_pos: Vector2) -> bool:
 	if dive_left > 0.0:
 		var ahead := (ball_pos.x - x) * dive_dir
 		return ahead >= -6.0 and ahead <= t.dive_reach_x and rel >= -2.0 and rel <= t.dive_max_height
-	return absf(ball_pos.x - x) <= t.reach_x and rel >= t.reach_low and rel <= t.reach_high
+	return absf(ball_pos.x - x) <= t.reach_x and rel >= t.reach_low and rel <= reach_top()
 
 
 ## Contact quality for a ball at ball_pos, for a Z or X contact.
@@ -249,4 +272,4 @@ func contact_quality(ball_pos: Vector2, kind: int) -> Vector3:
 ## Body box for accidental ball contact (no button pressed).
 func body_hit(ball_pos: Vector2, r: float) -> bool:
 	var rel := ball_pos.y - h
-	return absf(ball_pos.x - x) <= t.body_half_width + r and rel >= -r and rel <= t.player_height + r
+	return absf(ball_pos.x - x) <= t.body_half_width + r and rel >= -r and rel <= body_height() + r

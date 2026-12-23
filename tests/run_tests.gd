@@ -16,10 +16,21 @@ var failed := 0
 var report: Array[String] = []
 
 
+## Rules, physics and AI tests use a neutral Roc (5 in every attribute), so they keep testing the
+## tuning rather than the character values Castro sets. test_roster checks the real values.
+func _load_profiles() -> void:
+	for id in PROFILE_IDS:
+		var prof: CharacterProfile = (load("res://data/characters/%s.tres" % id) as CharacterProfile).duplicate()
+		prof.velocitat = 5
+		prof.salt = 5
+		prof.potencia = 5
+		prof.defensa = 5
+		profiles.append(prof)
+
+
 func _initialize() -> void:
 	t = load("res://data/tuning.tres")
-	for id in PROFILE_IDS:
-		profiles.append(load("res://data/characters/%s.tres" % id))
+	_load_profiles()
 	var tests := [
 		"test_assets_load",
 		"test_solver_hits_target",
@@ -48,6 +59,7 @@ func _initialize() -> void:
 		"test_jump_heights_by_level",
 		"test_ai_matches",
 		"test_ai_levels",
+		"test_roster",
 		"test_catalan_text_renders",
 		"test_lettering_renders",
 		"test_stages_and_sprites",
@@ -866,6 +878,57 @@ func test_jump_heights_by_level() -> void:
 		"Normal and Difícil: opponents jump as high as Roc (%s, %s)" % [heights["normal"], heights["dificil"]])
 
 
+func test_roster() -> void:
+	# Castro's worksheet, 23 Dec 2026.
+	var c := {}
+	for id in ALL_CHARACTERS:
+		c[id] = load("res://data/characters/%s.tres" % id)
+	var roc: CharacterProfile = c["roc"]
+	check([roc.velocitat, roc.salt, roc.potencia, roc.defensa] == [8, 8, 7, 7], "Roc is 8/8/7/7")
+	var total := func(p: CharacterProfile) -> int: return p.velocitat + p.salt + p.potencia + p.defensa
+	check(total.call(roc) > total.call(c["bruce"]) and total.call(roc) > total.call(c["jess"]),
+		"Roc is a bit better than Bruce and Jess (%d against %d and %d)" % [total.call(roc), total.call(c["bruce"]), total.call(c["jess"])])
+	var pickable := []
+	for id in ALL_CHARACTERS:
+		if c[id].partner_selectable:
+			pickable.append(id)
+	check(pickable == ["teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta"],
+		"partners: Teo and the eight stage players; not Roc, Bruce or Jess (%s)" % str(pickable))
+	# Roc's real jump with Salt 8: about 40 px x (1 + 3 x 2%)^2 = 45 px.
+	var real := [roc, c["teo"], c["laia"], c["pau"]]
+	var sim := MatchSim.new(t, real, true, 3)
+	var r := sim.player(0, 0)
+	r.place(80.0)
+	r.in_jump = true
+	var top := 0.0
+	for k in 120:
+		r.step(MatchSim.DT)
+		r.in_jump = false
+		top = maxf(top, r.h)
+	check(top >= 43.5 and top <= 46.5, "Roc with Salt 8 jumps about 45 px (%.1f)" % top)
+	# Laura is the tallest: sprite 4 px taller than Roc's, and her hands, sweet spots, block and body go up with it.
+	var laura: CharacterProfile = c["laura"]
+	check(laura.height_bonus == 4 and laura.sprite_set == "curly_tall", "Laura: curly hair, 4 px taller")
+	var tall: Dictionary = SpritePainter.load_set("curly_tall")
+	var std: Dictionary = SpritePainter.load_set("roc")
+	check(int(tall["frames"]["idle"]["ay"]) - int(std["frames"]["idle"]["ay"]) == 4, "Laura's sprite stands 4 px taller than Roc's")
+	var tallest := true
+	for id in ALL_CHARACTERS:
+		if id != "laura" and c[id].height_bonus >= laura.height_bonus:
+			tallest = false
+	check(tallest, "nobody else is as tall as Laura")
+	var s2 := MatchSim.new(t, [profiles[0], profiles[1], laura, profiles[3]], true, 3)
+	var lp := s2.player(1, 0)
+	var np := s2.player(1, 1)
+	lp.place(240.0)
+	np.place(240.0)
+	check(lp.sweet_spot(PlayerBody.Swing.X).y - np.sweet_spot(PlayerBody.Swing.X).y == 4.0
+		and lp.reach_top() - np.reach_top() == 4.0 and lp.body_height() - np.body_height() == 4.0,
+		"Laura's overhead sweet spot, reach and body are 4 px higher")
+	var above := Vector2(240.0, np.body_height() + t.ball_radius + 2.0)
+	check(lp.body_hit(above, t.ball_radius) and not np.body_hit(above, t.ball_radius), "a ball just over a standard head hits Laura")
+
+
 # ------------------------------------------------------------------ text
 
 func test_catalan_text_renders() -> void:
@@ -979,7 +1042,7 @@ func test_stages_and_sprites() -> void:
 		check(prof.hair_ramp.size() == 4 and prof.skin_ramp.size() == 4 and prof.kit_ramp.size() == 3
 			and prof.trim_ramp.size() == 2, "%s has colour ramps" % prof.id)
 		for set_name in [prof.sprite_set, prof.sprite_set + "_shades"]:
-			if set_name == "roc_shades":
+			if set_name.ends_with("_shades") and not FileAccess.file_exists("res://data/sprites/%s.json" % set_name):
 				continue
 			var frames := SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
 				"kit": prof.kit_ramp, "trim": prof.trim_ramp})
@@ -992,7 +1055,7 @@ func test_stages_and_sprites() -> void:
 				var height: int = frames["idle"]["ay"] + 1
 				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
 	# Every pixel label in every set is a known colour slot.
-	for set_name in ["roc", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades"]:
+	for set_name in ["roc", "curly_tall", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades"]:
 		var s := SpritePainter.load_set(set_name)
 		var n: int = s["labels"].size()
 		var bad := 0
