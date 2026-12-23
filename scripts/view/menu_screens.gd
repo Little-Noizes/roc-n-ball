@@ -218,13 +218,16 @@ func _draw_level() -> void:
 
 ## Street Fighter style (Castro, 23 Dec): a strip of headshots to swipe through with ← →, Roc's portrait
 ## on the left, the highlighted partner's on the right facing him, both names, and their attributes
-## side by side. Portraits: data/sprites/portrait_<id>.json, or Roc's recoloured until the headshots exist.
-const PORTRAIT_CROP := Rect2(6, 2, 54, 56)     ## part of the 66 x 64 portrait shown in the big panels (x2)
-const ICON_CROP := Rect2(27, 13, 26, 26)       ## part shown in the strip (x1)
+## side by side. Portraits: Castro's headshots (data/portraits/<id>.json, PortraitPainter), the partner's
+## kit repainted navy; the older recoloured-Roc portrait (data/sprites/portrait_roc.json) is the fallback.
+const PORTRAIT_CROP := Rect2(12, 7, 54, 56)    ## part of the 80 x 64 headshot shown in the big panels (x2): face to kit
+const ICON_CROP := Rect2(35, 13, 26, 26)       ## part shown in the strip (x1): the face
 
 
 func _portrait(id: String) -> Texture2D:
 	var key := "portrait|" + id
+	if not _sprites.has(key) and PortraitPainter.exists(id):
+		_sprites[key] = PortraitPainter.paint(id, chars["roc"].kit_ramp, chars["roc"].trim_ramp)
 	if not _sprites.has(key):
 		var prof: CharacterProfile = chars[id]
 		var set_name := "portrait_" + id

@@ -65,6 +65,7 @@ func _initialize() -> void:
 		"test_stages_and_sprites",
 		"test_animated_backgrounds",
 		"test_game_flow",
+		"test_portraits",
 	]
 	for name in tests:
 		var before := failed
@@ -1016,6 +1017,25 @@ func test_game_flow() -> void:
 	game.press("ui_accept")
 	check(game.state == S.ROUTE, "Enter after the defeat page: the route, from Puiggròs")
 	game.queue_free()
+
+
+func test_portraits() -> void:
+	# Castro's headshot grid (23 Dec): all twelve characters have an 80 x 64 portrait whose tank top is
+	# marked (kit and stripes), so it can be repainted; painting gives a texture of the right size.
+	var navy: CharacterProfile = load("res://data/characters/roc.tres")
+	for id in ALL_CHARACTERS:
+		check(PortraitPainter.exists(id), "%s has a headshot" % id)
+		var tex := PortraitPainter.paint(id, navy.kit_ramp, navy.trim_ramp)
+		check(tex != null and tex.get_width() == 80 and tex.get_height() == 64, "%s's headshot paints at 80 x 64" % id)
+		var d := PortraitPainter._load(id)
+		var kit := 0
+		var stripes := 0
+		for l in (d["labels"] as PackedByteArray):
+			if l < 3:
+				kit += 1
+			elif l < 5:
+				stripes += 1
+		check(kit >= 80 and stripes >= 30, "%s's tank top is marked for repainting (%d kit, %d stripe pixels)" % [id, kit, stripes])
 
 
 # ------------------------------------------------------------------ text
