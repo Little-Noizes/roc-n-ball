@@ -634,7 +634,7 @@ def melbourne():
         path = []
         for i, (t, q) in enumerate(zip(ts, xs)): path += [[t, q, i % 2]] + ([[t + 1.499, q + (xs[i + 1] - q), i % 2]] if i + 1 < len(ts) else [])
         return path, T
-    pa, T = sail(312, -44, 8, 110, 0); s.add('yacht_small', y_small, 0, 88, path=pa, period=T)
+    pa, T = sail(312, -44, 8, 111, 0); s.add('yacht_small', y_small, 0, 88, path=pa, period=T)
     pa, T = sail(290, -44, 22, 96, 0); s.add('yacht_big', y_big, 0, 90, path=pa, period=T)
     trees = leaves(a, [(0, 48, 214, 88)])
     s.patch('leaves', rustle(a, trees, wl=60), trees, 5, [0]*5 + GUST + [0]*8 + GUST*2)

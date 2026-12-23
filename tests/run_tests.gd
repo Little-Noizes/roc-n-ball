@@ -63,6 +63,7 @@ func _initialize() -> void:
 		"test_catalan_text_renders",
 		"test_lettering_renders",
 		"test_stages_and_sprites",
+		"test_animated_backgrounds",
 	]
 	for name in tests:
 		var before := failed
@@ -1080,3 +1081,77 @@ func test_stages_and_sprites() -> void:
 
 func _close(a: Color, b: Color) -> bool:
 	return absf(a.r - b.r) < 0.01 and absf(a.g - b.g) < 0.01 and absf(a.b - b.b) < 0.01
+
+
+# ------------------------------------------------------------------ animated backgrounds
+
+func test_animated_backgrounds() -> void:
+	for name in STAGE_IDS:
+		var id: String = (load("res://data/stages/%s.tres" % name) as StageData).id
+		var dir := AnimatedBackground.DIR + id + "/"
+		var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(dir + "scene.json"))
+		check(data is Dictionary and data["layers"].size() >= 5, "%s has an animated scene" % id)
+		if not data is Dictionary:
+			continue
+		var bad := []
+		var images := []
+		for l: Dictionary in data["layers"]:
+			var tex: Texture2D = load(dir + l["src"])
+			if tex == null:
+				bad.append(l["src"] + " missing")
+				continue
+			var img := tex.get_image()
+			img.convert(Image.FORMAT_RGBA8)
+			images.append(img)
+			if tex.get_width() != int(l["w"]) or tex.get_height() != int(l["h"]) * int(l["n"]):
+				bad.append(l["src"] + " sheet size")
+			for q in l.get("seq", []):
+				if q < 0 or q >= l["n"]:
+					bad.append(l["src"] + " frame order")
+			if l.has("path"):
+				var p: Array = l["path"]
+				var ordered: bool = p[0][0] == 0 and is_equal_approx(p[-1][0], l["period"])
+				for i in range(1, p.size()):
+					ordered = ordered and p[i][0] >= p[i - 1][0]
+				if not ordered:
+					bad.append(l["src"] + " path times")
+				# Loops without a jump, unless the jump happens off screen.
+				var gap := Vector2(p[0][1], p[0][2]).distance_to(Vector2(p[-1][1], p[-1][2]))
+				var hidden := true
+				for e in [p[0], p[-1]]:
+					var x: float = l["x"] + e[1]
+					hidden = hidden and (x + l["w"] <= 16 or x >= 336)
+				if gap > 1.5 and not hidden:
+					bad.append("%s jumps %d px" % [l["src"], gap])
+		check(bad.is_empty(), "%s layers are sound: %s" % [id, bad])
+		if images.size() != data["layers"].size():
+			continue
+		# No holes: the layers cover the whole screen at any moment.
+		var holes := 0
+		for time in [0.0, 13.7, 45.3]:
+			var full := Image.create(352, 240, false, Image.FORMAT_RGBA8)
+			for i in images.size():
+				var l: Dictionary = data["layers"][i]
+				var at := (Vector2(l["x"], l["y"]) + AnimatedBackground.offset_at(l, time)).floor()
+				var frame := AnimatedBackground.frame_at(l, time)
+				full.blend_rect(images[i], Rect2i(0, frame * int(l["h"]), int(l["w"]), int(l["h"])), Vector2i(at))
+			for y in 240:
+				for x in range(16, 336):
+					if full.get_pixel(x, y).a < 1.0:
+						holes += 1
+		check(holes == 0, "%s covers the screen (%d empty pixels)" % [id, holes])
+	# In the match: behind the court, changes with the stage, stops with the pause.
+	var court: Node = (load("res://scenes/beach_court.tscn") as PackedScene).instantiate()
+	root.add_child(court)
+	if court.stages.is_empty():
+		court._ready()
+	court.set_stage(2)
+	check(court.scenery.is_loaded() and court.scenery.show_behind_parent, "the match draws the scenery behind the court")
+	court._process(0.1)
+	court.scenery._process(0.1)
+	var before: float = court.scenery.time
+	court.paused = true
+	court._process(0.1)
+	court.scenery._process(0.1)
+	check(before > 0.0 and court.scenery.time == before, "the scenery stops when the game is paused")
+	court.free()

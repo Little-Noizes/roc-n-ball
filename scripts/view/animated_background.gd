@@ -2,11 +2,13 @@ class_name AnimatedBackground
 extends Node2D
 ## Plays an animated stage background: the layers in assets/backgrounds/animated/<stage>/scene.json,
 ## built by tools/backgrounds/build_animated.py. Drawing only; it never touches the match or its random seed.
-## Not used by the match yet: Castro approves the preview clips first.
+## The match screen (beach_court.gd) puts one behind the court; Castro approved the scenes on 23 Dec 2026.
 
 const DIR := "res://assets/backgrounds/animated/"
 
 var time := 0.0
+## False holds the scene still (pause).
+var running := true
 var _layers: Array = []
 var _textures: Array[Texture2D] = []
 
@@ -25,9 +27,14 @@ func load_stage(stage: String) -> bool:
 	return true
 
 
+func is_loaded() -> bool:
+	return not _layers.is_empty()
+
+
 func _process(delta: float) -> void:
-	time += delta
-	queue_redraw()
+	if running:
+		time += delta
+		queue_redraw()
 
 
 func _draw() -> void:

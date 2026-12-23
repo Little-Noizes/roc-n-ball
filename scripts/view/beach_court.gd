@@ -44,6 +44,8 @@ var land_mark_in := true
 ## Ball colour, from the stage: El Masnou uses a pink ball.
 var ball_color := Color("fbf6e6")
 var stages: Array = []
+## The moving scenery, drawn behind everything else. If a stage has none, its still picture is drawn.
+var scenery: AnimatedBackground
 var stage: StageData
 ## Painted sprite frames per player (same order as sim.players); empty = placeholder drawing.
 var sprites: Array = [{}, {}, {}, {}]
@@ -78,6 +80,7 @@ func _ready() -> void:
 func set_stage(index: int) -> void:
 	stage = stages[index]
 	ball_color = stage.ball_color
+	_set_scenery(stage.id)
 	profiles.resize(2)
 	profiles.append(stage.opponent_1)
 	profiles.append(stage.opponent_2)
@@ -92,6 +95,16 @@ func set_stage(index: int) -> void:
 			"kit": stage.opponent_kit if opponent else prof.kit_ramp,
 			"trim": stage.opponent_trim if opponent else prof.trim_ramp})
 	new_match()
+
+
+func _set_scenery(id: String) -> void:
+	if scenery == null:
+		scenery = AnimatedBackground.new()
+		scenery.position = Vector2(-16, 0)
+		scenery.show_behind_parent = true
+		add_child(scenery)
+	scenery.time = 0.0
+	scenery.load_stage(id)
 
 
 func new_match() -> void:
@@ -143,6 +156,7 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(delta: float) -> void:
+	scenery.running = not paused
 	if not paused:
 		anim_time += delta
 		for i in sim.players.size():
@@ -209,6 +223,8 @@ const SAND_TOP := 110.0
 
 
 func _draw_background() -> void:
+	if scenery != null and scenery.is_loaded():
+		return
 	if stage != null and stage.background != null:
 		draw_texture(stage.background, Vector2(-16, 0))
 		return
