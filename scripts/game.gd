@@ -1,7 +1,8 @@
 extends Node2D
 ## The whole game: intro, menus, the tournament and its matches (Phase 3, 23 Dec 2026).
 ##
-## Flow: intro (Castro's 30 s video; black until it arrives; Esc or Enter skips to the menu) → title →
+## Flow: intro (Castro's video, 24 Dec: the first 14 s of it, at full window resolution, letterboxed; Esc or
+## Enter skips to the menu) → title →
 ## menu (Torneig, Controls, Crèdits) → level (Fàcil first) → partner (Teo first) → tournament route →
 ## VS → match → next stage, or the secret final after four wins, or champions after Melbourne.
 ## A defeat restarts the tournament at Puiggròs (Castro, 23 Dec).
@@ -13,7 +14,8 @@ const SCREEN_NAMES := {S.INTRO: "intro", S.TITLE: "title", S.MENU: "menu", S.LEV
 	S.UNLOCK: "unlock", S.CHAMPIONS: "champions"}
 const MATCH_SCENE := preload("res://scenes/beach_court.tscn")
 const INTRO_VIDEO := "res://assets/video/intro.ogv"
-const INTRO_SECONDS := 30.0
+const INTRO_SECONDS := 15.0          # the intro gives way to the title by then even if the video never ends
+const VIDEO_SIZE := Vector2(1280, 720)
 const AFTER_MATCH_SECONDS := 0.5    # keys ignored this long on the page after a match
 const STAGES := 5
 
@@ -21,6 +23,7 @@ var state := S.INTRO
 var screens: MenuScreens
 var court: Node = null
 var video: VideoStreamPlayer = null
+var video_layer: CanvasLayer = null
 var intro_time := 0.0
 var menu_cursor := 0
 var after_match := 0.0
@@ -58,15 +61,38 @@ func _go(s: S) -> void:
 
 
 func _start_video() -> void:
+	# Castro's video is 1280 x 720: shown at the window's own resolution (not the game's 320 x 240), so it
+	# stays sharp, letterboxed in black; the game's pixel scaling comes back when the intro ends.
 	if not ResourceLoader.exists(INTRO_VIDEO):
 		return
+	if is_inside_tree():
+		get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_DISABLED
+	video_layer = CanvasLayer.new()
+	video_layer.layer = 10
+	var black := ColorRect.new()
+	black.color = Color.BLACK
+	black.name = "Black"
+	video_layer.add_child(black)
 	video = VideoStreamPlayer.new()
 	video.stream = load(INTRO_VIDEO)
-	video.size = Vector2(320, 240)
 	video.expand = true
 	video.finished.connect(_on_video_finished)
-	add_child(video)
+	video_layer.add_child(video)
+	add_child(video_layer)
+	_fit_video()
 	video.play()
+
+
+## Letterbox the video in the window (called every frame, so full screen and resizing work).
+func _fit_video() -> void:
+	if video == null or not is_inside_tree():
+		return
+	var win := Vector2(get_window().size)
+	var k := minf(win.x / VIDEO_SIZE.x, win.y / VIDEO_SIZE.y)
+	var sz := (VIDEO_SIZE * k).floor()
+	(video_layer.get_node("Black") as ColorRect).size = win
+	video.position = ((win - sz) * 0.5).floor()
+	video.size = sz
 
 
 func _on_video_finished() -> void:
@@ -75,9 +101,12 @@ func _on_video_finished() -> void:
 
 
 func _stop_video() -> void:
-	if video != null:
-		video.queue_free()
+	if video_layer != null:
+		video_layer.queue_free()
+		video_layer = null
 		video = null
+		if is_inside_tree():
+			get_window().content_scale_mode = Window.CONTENT_SCALE_MODE_VIEWPORT
 
 
 func _start_match() -> void:
@@ -114,7 +143,8 @@ func on_match_finished(won: bool) -> void:
 
 func _process(delta: float) -> void:
 	after_match = maxf(after_match - delta, 0.0)
-	if state == S.INTRO and video == null:
+	if state == S.INTRO:
+		_fit_video()
 		intro_time += delta
 		if intro_time >= INTRO_SECONDS:
 			_go(S.TITLE)

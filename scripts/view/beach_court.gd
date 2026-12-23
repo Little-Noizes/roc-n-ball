@@ -101,7 +101,7 @@ func set_stage(index: int) -> void:
 		var opponent := i >= 2
 		var set_name := prof.sprite_set
 		if opponent and stage.opponent_sunglasses:
-			set_name += "_shades"
+			set_name = SpritePainter.with_shades(set_name)
 		sprites[i] = SpritePainter.paint(set_name, {
 			"hair": prof.hair_ramp, "skin": prof.skin_ramp,
 			"kit": stage.opponent_kit if opponent else prof.kit_ramp,

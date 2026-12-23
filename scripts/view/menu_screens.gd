@@ -16,6 +16,9 @@ const MENU_KEYS := ["menu_torneig", "menu_controls", "menu_credits"]
 const RAY_A := Color("10143c")
 const RAY_B := Color("1a225c")
 const PANEL := Color(0.03, 0.05, 0.14, 0.78)
+const PORTRAIT_TOP := Color("b8dcf6")     # behind the headshots: light sky blue, so the faces stand out
+const PORTRAIT_BOTTOM := Color("86b9e6")  # (Castro, 23 Dec: "the background should be clearer")
+const SHOWN_BONUS := 2                    # skill bars on the partner screen show 2 more squares (display only)
 const DIM := Color(1, 1, 1, 0.6)
 const PIP_ON := Color("ffb45a")
 const PIP_OFF := Color("8a93d0")     # empty pips: light enough to read on the rays (Castro, 23 Dec)
@@ -125,7 +128,7 @@ func _frames(id: String, kit: PackedColorArray = PackedColorArray(), trim: Packe
 	var prof: CharacterProfile = chars[id]
 	var key := "%s|%s|%s" % [id, str(kit), shades]
 	if not _sprites.has(key):
-		var set_name := prof.sprite_set + ("_shades" if shades else "")
+		var set_name := SpritePainter.with_shades(prof.sprite_set) if shades else prof.sprite_set
 		_sprites[key] = SpritePainter.paint(set_name, {"hair": prof.hair_ramp, "skin": prof.skin_ramp,
 			"kit": kit if not kit.is_empty() else prof.kit_ramp, "trim": trim if not trim.is_empty() else prof.trim_ramp})
 	return _sprites[key]
@@ -222,7 +225,6 @@ func _draw_level() -> void:
 	for id in LEVEL_IDS:
 		keys.append("level_" + id)
 	_menu_list(keys, 100, 28, cursor)
-	_t(160, 186, Txt.get_text("level_desc_" + LEVEL_IDS[cursor]), "hud")
 	_t(160, 232, Txt.get_text("hint_updown"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 
 
@@ -249,10 +251,17 @@ func _portrait(id: String) -> Texture2D:
 	return _sprites[key]
 
 
+func _sky(r: Rect2, modulate := Color.WHITE) -> void:
+	var a := PORTRAIT_TOP * modulate
+	var b := PORTRAIT_BOTTOM * modulate
+	draw_polygon(PackedVector2Array([r.position, r.position + Vector2(r.size.x, 0), r.end, r.position + Vector2(0, r.size.y)]),
+		PackedColorArray([a, a, b, b]))
+
+
 func _portrait_panel(id: String, x: float, y: float, face: int) -> void:
 	var size := PORTRAIT_CROP.size * 2.0
 	draw_rect(Rect2(x - 1, y - 1, size.x + 2, size.y + 2), PixelText.BROWN)
-	draw_rect(Rect2(x, y, size.x, size.y), PANEL)
+	_sky(Rect2(x, y, size.x, size.y))
 	var tex := _portrait(id)
 	if tex == null:
 		return
@@ -296,10 +305,11 @@ func _draw_partner() -> void:
 	for i in n:
 		var x := x0 + i * 28
 		draw_rect(Rect2(x - 1, 23, 28, 28), PixelText.BROWN)
-		draw_rect(Rect2(x, 24, 26, 26), PANEL)
+		var dim := Color.WHITE if i == cursor else Color(0.5, 0.5, 0.62)
+		_sky(Rect2(x, 24, 26, 26), dim)
 		var tex := _portrait(partners[i])
 		if tex != null:
-			draw_texture_rect_region(tex, Rect2(x, 24, 26, 26), ICON_CROP, Color.WHITE if i == cursor else Color(0.5, 0.5, 0.62))
+			draw_texture_rect_region(tex, Rect2(x, 24, 26, 26), ICON_CROP, dim)
 	var sx := x0 + cursor * 28
 	if _blink():
 		draw_rect(Rect2(sx - 2, 22, 30, 30), PixelText.SELECTED, false, 2.0)
@@ -312,19 +322,9 @@ func _draw_partner() -> void:
 	_t(262, 60, Txt.get_text("partner_mate"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 	_t(58, 192, "ROC", "menu", 2)
 	_t(262, 192, chars[sel].display_name, "menu_sel", 2)
-	# Middle: who the partner is, and the swap note for stage players.
+	# Middle: only the + (Castro, 24 Dec: no text between the two headshots).
 	var prof: CharacterProfile = chars[sel]
-	var home := _home_stage(sel)
-	var lines: Array
-	if home == null:
-		lines = _wrap(Txt.get_text("partner_teo"), 92)
-	else:
-		lines = _wrap(Txt.get_text("partner_swap", {"a_lloc": Txt.get_text("at_" + home.id), "de_nom": _of_name(prof)}), 92)
-	_t(160, 96, "+", "banner", 3)
-	var ly := 124.0
-	for l in lines:
-		_t(160, ly, l, "hud_sel" if home != null else "hud")
-		ly += 10.0
+	_t(160, 128, "+", "banner", 3)
 	# Attributes side by side: Roc's pips left, the partner's right, names of the attributes between.
 	var roc: CharacterProfile = chars["roc"]
 	var rows := [["attr_velocitat", roc.velocitat, prof.velocitat], ["attr_salt", roc.salt, prof.salt],
@@ -332,8 +332,8 @@ func _draw_partner() -> void:
 	for k in rows.size():
 		var y := 204.0 + k * 10.0
 		_t(160, y, Txt.get_text(rows[k][0]), "hud")
-		_pips(58, y, rows[k][1])
-		_pips(262, y, rows[k][2])
+		_pips(58, y, mini(rows[k][1] + SHOWN_BONUS, 10))
+		_pips(262, y, mini(rows[k][2] + SHOWN_BONUS, 10))
 
 
 func _draw_card(i: int) -> void:
@@ -421,13 +421,13 @@ func _draw_controls() -> void:
 func _draw_credits() -> void:
 	_rays()
 	_t(160, 34, Txt.get_text("credits_title"), "banner", 2)
-	var y := 60.0
-	for k in ["cr_idea", "cr_code", "cr_music", "cr_flag"]:
+	var y := 56.0
+	for k in ["cr_idea", "cr_qa", "cr_code", "cr_music", "cr_flag"]:
 		_t(160, y, Txt.get_text(k), "hud_sel")
 		_t(160, y + 10, Txt.get_text(k + "_n"), "hud")
-		y += 27.0
-	_t(160, y + 4, Txt.get_text("cr_engine"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
-	_t(160, y + 30, Txt.get_text("cr_dedication"), "menu_sel", 1)
+		y += 25.0
+	_t(160, y + 2, Txt.get_text("cr_engine"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+	_t(160, y + 24, Txt.get_text("cr_dedication"), "menu_sel", 1)
 	_t(160, 232, Txt.get_text("hint_back"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 
 

@@ -913,10 +913,10 @@ func test_roster() -> void:
 	check(top >= 43.5 and top <= 46.5, "Roc with Salt 8 jumps about 45 px (%.1f)" % top)
 	# Laura is the tallest: sprite 4 px taller than Roc's, and her hands, sweet spots, block and body go up with it.
 	var laura: CharacterProfile = c["laura"]
-	check(laura.height_bonus == 4 and laura.sprite_set == "curly_tall", "Laura: curly hair, 4 px taller")
-	var tall: Dictionary = SpritePainter.load_set("curly_tall")
-	var std: Dictionary = SpritePainter.load_set("roc")
-	check(int(tall["frames"]["idle"]["ay"]) - int(std["frames"]["idle"]["ay"]) == 4, "Laura's sprite stands 4 px taller than Roc's")
+	check(laura.height_bonus == 4 and laura.sprite_set == "head_laura", "Laura: her own head, 4 px taller")
+	var tall: Dictionary = SpritePainter.load_set("head_laura")
+	var std: Dictionary = SpritePainter.load_set("head_aina")     # same loose-hair head on the standard body
+	check(int(tall["frames"]["idle"]["ay"]) - int(std["frames"]["idle"]["ay"]) == 4, "Laura's sprite stands 4 px taller than the others")
 	var tallest := true
 	for id in ALL_CHARACTERS:
 		if id != "laura" and c[id].height_bonus >= laura.height_bonus:
@@ -946,9 +946,11 @@ func test_game_flow() -> void:
 		if c.stage == null:
 			c._ready()
 	var S: Dictionary = game.S
-	check(game.state == S.INTRO and game.screens.screen == "intro", "the game opens on the intro (black until the video)")
+	check(game.state == S.INTRO and game.screens.screen == "intro", "the game opens on the intro")
+	check(ResourceLoader.exists("res://assets/video/intro.ogv") and game.video != null and game.video.stream != null,
+		"Castro's intro video loads and plays")
 	game._process(31.0)
-	check(game.state == S.TITLE, "after 30 s the intro gives way to the title")
+	check(game.state == S.TITLE, "after the video (15 s at most) the intro gives way to the title")
 	game._go(S.INTRO)
 	game.press("ui_cancel")
 	check(game.state == S.MENU and game.screens.cursor == 0, "Esc skips the intro to the menu, on TORNEIG")
@@ -1096,22 +1098,28 @@ func test_title_art() -> void:
 
 
 func test_portraits() -> void:
-	# Castro's headshot grid (23 Dec): all twelve characters have an 80 x 64 portrait whose tank top is
-	# marked (kit and stripes), so it can be repainted; painting gives a texture of the right size.
+	# Castro's approved roster (24 Dec): all twelve characters have an 80 x 64 headshot in their own
+	# colours, with the face in the window the select screen crops, and the tank top along the bottom.
 	var navy: CharacterProfile = load("res://data/characters/roc.tres")
 	for id in ALL_CHARACTERS:
 		check(PortraitPainter.exists(id), "%s has a headshot" % id)
-		var tex := PortraitPainter.paint(id, navy.kit_ramp, navy.trim_ramp)
-		check(tex != null and tex.get_width() == 80 and tex.get_height() == 64, "%s's headshot paints at 80 x 64" % id)
-		var d := PortraitPainter._load(id)
-		var kit := 0
-		var stripes := 0
-		for l in (d["labels"] as PackedByteArray):
-			if l < 3:
-				kit += 1
-			elif l < 5:
-				stripes += 1
-		check(kit >= 80 and stripes >= 30, "%s's tank top is marked for repainting (%d kit, %d stripe pixels)" % [id, kit, stripes])
+		var tex := PortraitPainter.texture(id)
+		check(tex != null and tex.get_width() == 80 and tex.get_height() == 64, "%s's headshot loads at 80 x 64" % id)
+		if tex == null:
+			continue
+		var img := tex.get_image()
+		var face := 0
+		var bottom := 0
+		for y in 64:
+			for x in 80:
+				if img.get_pixel(x, y).a < 0.5:
+					continue
+				if x >= 30 and x < 62 and y >= 18 and y < 44:
+					face += 1
+				if y >= 58:
+					bottom += 1
+		check(face >= 600 and bottom >= 200, "%s's face sits in the crop window and the shoulders reach the bottom (%d, %d)" % [id, face, bottom])
+		check(PortraitPainter.paint(id, navy.kit_ramp, navy.trim_ramp) != null, "%s's headshot can still be repainted" % id)
 
 
 # ------------------------------------------------------------------ text
@@ -1242,7 +1250,8 @@ func test_stages_and_sprites() -> void:
 				var height: int = frames["idle"]["ay"] + 1
 				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
 	# Every pixel label in every set is a known colour slot.
-	for set_name in ["roc", "curly_tall", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades"]:
+	for set_name in ["roc", "curly_tall", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades",
+			"head_teo", "head_laia", "head_pau", "head_riba", "head_laura", "head_bep", "head_aina", "head_pol", "head_marta", "head_bruce", "head_jess"]:
 		var s := SpritePainter.load_set(set_name)
 		var n: int = s["labels"].size()
 		var bad := 0

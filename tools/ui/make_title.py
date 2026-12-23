@@ -2,8 +2,9 @@
 """Title screen art (Castro, 23 Dec: "Roc and ball"): Roc's headshot from his final grid at a larger size,
 and an original pixel volleyball that spins.
 
- - assets/ui/title/roc.png: Roc cut from assets/reference/characters/headshots/headshots-grid-v2.png
-   (black background flood-filled away, box-filtered to HEIGHT px, 48 colours, 1 px outline redrawn).
+ - assets/ui/title/roc.png: Roc cut from Castro's approved roster (24 Dec, "the best Roc version"),
+   assets/reference/characters/headshots/headshots-grid-v3-approved.jpg, by tools/portraits/cut_white.py
+   (white JPEG background, hair gaps and fringe cleaned), box-filtered to HEIGHT px, 48 colours, outline.
  - assets/ui/title/ball.png: FRAMES frames of BALL px stacked downwards; a white beach volleyball
    (6 faces of 3 panels, seams, light from the top left, 1 px outline), turning half a turn per loop:
    the panels look the same after half a turn, so the loop is seamless (checked).
@@ -17,6 +18,8 @@ from scipy import ndimage
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'portraits'))
 import cut_grid
+import cut_white
+V3 = 'assets/reference/characters/headshots/headshots-grid-v3-approved.jpg'
 
 HEIGHT = 150
 BALL, FRAMES = 40, 24
@@ -25,20 +28,9 @@ OUT = 'assets/ui/title'
 
 
 def roc():
-    rgb = np.asarray(Image.open(cut_grid.GRID).convert('RGB')).astype(np.uint8)
-    img = cut_grid.find_boxes(rgb)['roc'][0]
-    w = round(img.width * HEIGHT / img.height)
-    small = np.asarray(img.resize((w, HEIGHT), Image.BOX)).copy()
-    alpha = small[..., 3] >= 128
-    q = np.asarray(Image.fromarray(small[..., :3]).quantize(48, method=Image.Quantize.MEDIANCUT).convert('RGB'))
-    out = np.zeros((HEIGHT, w + 2, 4), np.uint8)       # 1 px margin each side for the outline
-    out[:, 1:-1, :3] = q
-    out[:, 1:-1, 3] = np.where(alpha, 255, 0)
-    a = out[..., 3] > 0
-    ring = ndimage.binary_dilation(a) & ~a
-    ring[-1] = False
-    out[ring] = (*INK, 255)
-    out[out[..., 3] == 0] = 0
+    g = np.asarray(Image.open(V3).convert('RGB'))
+    img = cut_white.cut(g[0:276, 0:312], eyes=(180, 90, 305, 145))
+    out = cut_white.shrink(img, HEIGHT)
     Image.fromarray(out).save(f'{OUT}/roc.png')
     return out.shape
 

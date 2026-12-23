@@ -16,8 +16,9 @@ import numpy as np
 from PIL import Image
 from scipy import ndimage
 
-def cut(cell, eyes=None):
-    """eyes: (x0, y0, x1, y1) in the cell: pale islands there are eye whites and stay."""
+def cut(cell, eyes=None, pockets=True):
+    """eyes: (x0, y0, x1, y1) in the cell: pale islands there are eye whites and stay. pockets=False skips
+    the pale-pocket rule (grey and platinum hair is pale too: Riba, Laura, Jess)."""
     # the shoulders are cut flat: end the cell at that row, so the tank's white stripes touch the bottom
     # edge instead of joining the white strip under the figure
     solid = (cell.min(-1) < 235).mean(1) > 0.3
@@ -35,7 +36,7 @@ def cut(cell, eyes=None):
     pocket = (mn >= 200) & (sat < 0.15) & ~bg
     skin = (hue >= 8) & (hue <= 28) & (sat > 0.2) & (sat < 0.6) & (mx > 150)
     far = ndimage.distance_transform_edt(~skin) > 12      # eye whites sit inside the face
-    plab, pn = ndimage.label(pocket)
+    plab, pn = ndimage.label(pocket if pockets else np.zeros_like(pocket))
     for i in range(1, pn + 1):
         m = plab == i
         ring = ndimage.binary_dilation(m, iterations=2) & ~m
