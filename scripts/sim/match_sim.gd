@@ -284,7 +284,7 @@ func _check_block() -> bool:
 			continue
 		var dir := float(p.facing)
 		var coming := ball.vel.x * dir < 0.0
-		var top := p.h + t.player_height + t.block_reach
+		var top := p.h + p.body_height() + t.block_reach
 		var bottom := maxf(t.net_height, top - t.block_span)
 		var over := (ball.pos.x - t.net_x) * dir          # >0: over the attacker's side
 		if not coming or over < -t.block_depth - t.ball_radius or over > t.ball_radius + 2.0:
@@ -466,7 +466,7 @@ func _smash_velocity(p: PlayerBody, cq: Vector3) -> Vector2:
 						if d.on_ground or absf(d.x - t.net_x) > t.block_range + 4.0:
 							continue
 						var dh: float = maxf(d.h + d.vh * tc - 0.5 * t.player_gravity * tc * tc, 0.0)
-						var top: float = dh + t.player_height + t.block_reach
+						var top: float = dh + d.body_height() + t.block_reach
 						if cross <= top + t.ball_radius and cross >= maxf(t.net_height, top - t.block_span) - t.ball_radius:
 							score -= 60.0
 				# Less skilled hitters guess at the open court.
@@ -497,14 +497,14 @@ func _dig_margin(p0: Vector2, v: Vector2, flight: float, defenders: Array) -> fl
 	for i in range(1, n + 1):
 		var tt := flight * float(i) / n
 		var h := BallBody.height_at_time(t, p0, v, tt)
-		if h > t.reach_high:
-			continue
 		var bx := BallBody.x_at_time(t, p0, v, tt)
 		for d in defenders:
+			if h > d.reach_top():
+				continue
 			var m: float
 			if tt < t.ai_reaction_time:
 				# Too soon to react: only a ball straight into the body counts against the shot.
-				m = absf(bx - d.x) - (t.body_half_width + t.ball_radius + 4.0) if h < t.player_height + t.ball_radius + 4.0 else INF
+				m = absf(bx - d.x) - (t.body_half_width + t.ball_radius + 4.0) if h < d.body_height() + t.ball_radius + 4.0 else INF
 			else:
 				var run: float = (tt - t.ai_reaction_time) * d.run_speed() * 0.8
 				m = absf(bx - d.x) - t.reach_x - run
@@ -524,7 +524,7 @@ func _fastest_clearing_time(p0: Vector2, target: Vector2, t_min: float) -> float
 
 ## The ball hit a player who wasn't playing it. It bounces off and counts as a touch.
 func _body_bounce(p: PlayerBody) -> void:
-	var centre := Vector2(p.x, p.h + t.player_height * 0.6)
+	var centre := Vector2(p.x, p.h + p.body_height() * 0.6)
 	var n := (ball.pos - centre).normalized()
 	if n == Vector2.ZERO:
 		n = Vector2.UP

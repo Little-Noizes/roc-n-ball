@@ -55,7 +55,7 @@ hw.column_dimensions["A"].width = 44; hw.column_dimensions["B"].width = 10; hw.c
 # ---------------------------------------------------------------- Characters (inputs)
 ch = wb.create_sheet("Characters", 0)
 ch["A1"] = "ROC N' BALL: character attributes"; ch["A1"].font = font(bold=True, size=14)
-ch["A2"] = ("Edit the yellow cells only: 'Selectable as partner' and the four attributes (whole numbers 1 to 10; 5 = average). "
+ch["A2"] = ("Castro's values, 23 Dec 2026. Edit the yellow cells only: 'Selectable as partner' and the four attributes (whole numbers 1 to 10; 5 = average). "
             "The prefilled numbers are the values in the game now. Grey cells are fixed; the right-hand columns work out the effect in play.")
 ch["A2"].font = font(italic=True); ch["A2"].alignment = Alignment(wrap_text=True, vertical="top")
 ch.merge_cells("A2:N2"); ch.row_dimensions[2].height = 30
@@ -67,18 +67,18 @@ for j, h in enumerate(heads):
     c.alignment = Alignment(wrap_text=True, horizontal="center", vertical="center")
 ch.row_dimensions[4].height = 30
 rows = [
-    ("ROC", "Your team", "Player (always)", "n/a", (5, 5, 5, 5), "Long curly blond hair, light skin"),
+    ("ROC", "Your team", "Player (always)", "n/a", (8, 8, 7, 7), "Long curly blond hair, light skin"),
     ("TEO", "Your team", "Partner (default)", "Yes (default)", (7, 7, 7, 7), "Long straight chestnut hair, olive skin"),
-    ("LAIA", "1 Puiggròs", "Opponent", "To decide", (6, 4, 3, 5), "Long dark brown hair, olive skin"),
-    ("PAU", "1 Puiggròs", "Opponent", "To decide", (3, 5, 6, 4), "Short black hair, tan skin"),
+    ("LAIA", "1 Puiggròs", "Opponent", "Yes", (6, 4, 3, 5), "Long dark brown hair, olive skin"),
+    ("PAU", "1 Puiggròs", "Opponent", "Yes", (3, 5, 6, 4), "Short black hair, tan skin"),
     ("RIBA", "2 El Masnou", "Opponent", "Yes", (4, 6, 6, 4), "Near-bald grey hair, olive skin"),
-    ("LAURA", "2 El Masnou", "Opponent", "Yes", (6, 4, 4, 6), "Medium grey hair, light skin"),
-    ("BEP", "3 Menorca", "Opponent", "To decide", (4, 5, 5, 7), "Short black hair, tan skin"),
-    ("AINA", "3 Menorca", "Opponent", "To decide", (6, 6, 4, 5), "Medium ginger hair, tan skin"),
+    ("LAURA", "2 El Masnou", "Opponent", "Yes", (6, 4, 4, 6), "Long curly grey hair, tanned skin, the tallest player (4 px taller)"),
+    ("BEP", "3 Menorca", "Opponent", "Yes", (4, 5, 5, 7), "Short black hair, tan skin"),
+    ("AINA", "3 Menorca", "Opponent", "Yes", (6, 6, 4, 5), "Medium ginger hair, tan skin"),
     ("POL", "4 Barceloneta", "Opponent", "Yes", (5, 6, 7, 4), "Near-bald dark brown hair, brown skin"),
     ("MARTA", "4 Barceloneta", "Opponent", "Yes", (6, 5, 5, 6), "Long black hair, tan skin"),
     ("BRUCE", "5 Melbourne (final)", "Final opponent", "No (final only)", (6, 7, 7, 4), "Short blond hair, tan skin, sunglasses"),
-    ("JESS", "5 Melbourne (final)", "Final opponent", "No (final only)", (7, 5, 5, 7), "Long platinum hair, light skin, sunglasses"),
+    ("JESS", "5 Melbourne (final)", "Final opponent", "No (final only)", (7, 5, 5, 7), "Long platinum hair, very tanned skin, sunglasses"),
 ]
 dv_attr = DataValidation(type="whole", operator="between", formula1="1", formula2="10", allow_blank=False,
                          showErrorMessage=True, errorTitle="1 to 10", error="Attributes are whole numbers from 1 to 10.")
@@ -161,5 +161,5 @@ for k, v in {"A": 20, "B": 12, "C": 12, "D": 11, "E": 11, "F": 10, "G": 10, "H":
 
 for ws in wb.worksheets:
     ws.sheet_view.showGridLines = False
-wb.save("design/RocNBall-Character-Attributes-v2.xlsx")
+wb.save("design/RocNBall-Character-Attributes-v3.xlsx")
 print("saved")

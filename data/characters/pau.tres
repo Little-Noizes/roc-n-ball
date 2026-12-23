@@ -15,6 +15,7 @@ velocitat = 3
 salt = 5
 potencia = 6
 defensa = 4
+partner_selectable = true
 sprite_set = "short"
 hair_ramp = PackedColorArray(0.275, 0.259, 0.298, 1, 0.173, 0.157, 0.188, 1, 0.110, 0.094, 0.118, 1, 0.055, 0.039, 0.055, 1)
 skin_ramp = PackedColorArray(0.839, 0.627, 0.439, 1, 0.729, 0.494, 0.329, 1, 0.588, 0.376, 0.243, 1, 0.376, 0.227, 0.141, 1)

@@ -9,3 +9,4 @@ Not part of the test suite. Run one with `godot --headless --path . --script res
 - `probe_levels.gd`: AI levels against each other (sides swapped), with how each point ended. `N=12` for more matches.
 - `probe_net.gd`: the steps before a player runs into the net.
 - `probe_outs.gd`: points that end out straight after a set.
+- `probe_roster.gd`: AI-vs-AI matches with the real characters (Roc and Teo against each stage pair). `LEVEL=dificil` for Difícil opponents (default Normal).
