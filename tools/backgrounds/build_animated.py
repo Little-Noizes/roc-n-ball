@@ -624,6 +624,7 @@ def melbourne():
     # Yachts on slow opposite tacks.
     def yacht(x0, y0, x1, y1):
         q = a[y0:y1, x0:x1]; k = (q[..., 2] < q[..., 0] + 45) & ((q.sum(2) > 330) | (q.sum(2) < 210)) | (np.abs(q[..., 0] - q[..., 2]) < 60) & (q[..., 0] > 110)
+        k &= ~(box(0, 0, W, 91) & ~box(310, 0, 314, 91) & ~box(336, 0, 339, 91))[y0:y1, x0:x1]   # not the far shore
         lab, c = ndi.label(k, np.ones((3, 3))); sz = ndi.sum(k, lab, range(c + 1)); k = lab == 1 + sz[1:].argmax()
         return rgba(q, ndi.binary_fill_holes(k))
     y_big, y_small = yacht(304, 90, 320, 103), yacht(331, 88, 345, 99)
@@ -642,7 +643,7 @@ def melbourne():
     for f in range(4):
         im = np.zeros((10, 16, 4))
         for c in range(16):
-            dy = 1 + ([0, 0, 1, 1][(c - f) % 4] if c >= 12 else 0)
+            dy = 1 + int(c >= [16, 14, 12, 14][f])
             im[dy:dy + 8, c, :3] = fl[:, c]; im[dy:dy + 8, c, 3] = 255
         ff.append(im)
     s.add('flag', ff, 222, 71, 5)
