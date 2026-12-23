@@ -5,7 +5,7 @@ func _initialize() -> void:
 	_load_profiles()
 	for name in OS.get_environment("TESTS").split(","):
 		var before := failed
-		call(name)
+		await call(name)      # a test may wait for frames (real key presses need the tree running)
 		print(("PASS  " if failed == before else "FAIL  ") + name)
 	for l in report: print(l)
 	print("%d checks passed, %d failed" % [passed, failed])

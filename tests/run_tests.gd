@@ -65,11 +65,13 @@ func _initialize() -> void:
 		"test_stages_and_sprites",
 		"test_animated_backgrounds",
 		"test_game_flow",
+		"test_result_enter_keys",
+		"test_title_art",
 		"test_portraits",
 	]
 	for name in tests:
 		var before := failed
-		call(name)
+		await call(name)      # a test may wait for frames (real key presses need the tree running)
 		print(("PASS  " if failed == before else "FAIL  ") + name)
 	print("")
 	for line in report:
@@ -1019,6 +1021,80 @@ func test_game_flow() -> void:
 	game.queue_free()
 
 
+func test_result_enter_keys() -> void:
+	# Castro's bug (23 Dec): after winning, Enter on the result skipped the next page (no champions after the
+	# final). Real key presses through the viewport, as on his PC: one Enter on the result must land on the
+	# page that follows, and stay there.
+	await process_frame       # input only flows once the tree is running (not inside _initialize)
+	var game: Node = load("res://scenes/game.tscn").instantiate()
+	root.add_child(game)
+	if game.screens == null:
+		game._ready()
+	game.match_ready_hook = func(c: Node) -> void:
+		if c.stage == null:
+			c._ready()
+		c.set_process_unhandled_input(true)
+	game.set_process_unhandled_input(true)
+	var S: Dictionary = game.S
+	var enter := InputEventKey.new()
+	enter.keycode = KEY_ENTER
+	enter.physical_keycode = KEY_ENTER
+	enter.pressed = true
+	var release := enter.duplicate()
+	release.pressed = false
+	var cases := [[4, 4, true, S.CHAMPIONS, "winning the final: the champions page"],
+		[3, 3, true, S.UNLOCK, "winning Barceloneta: Melbourne unlocked"],
+		[0, 0, true, S.ROUTE, "winning Puiggròs: the route"],
+		[2, 2, false, S.DEFEAT, "losing at Menorca: the defeat page"]]
+	for c in cases:
+		game.screens.partner_id = "teo"
+		game.screens.stage_index = c[0]
+		game.screens.won = c[1]
+		game._go(S.MATCH)
+		var court: Node = game.court
+		check(court != null, "a match is on before pressing Enter")
+		if court == null:
+			continue
+		court.sim.state = MatchSim.State.OVER
+		court.sim.winner = 0 if c[2] else 1
+		root.push_input(enter)
+		root.push_input(release)
+		check(game.state == c[3], "one Enter on the result after %s (state %d)" % [c[4], game.state])
+		# A second key straight away (a mashed Space or Enter) is ignored for a moment, then works.
+		root.push_input(enter)
+		root.push_input(release)
+		check(game.state == c[3], "a mashed key right after the match doesn't skip the page (%s)" % c[4])
+		game._process(game.AFTER_MATCH_SECONDS + 0.1)
+		root.push_input(enter)
+		root.push_input(release)
+		check(game.state != c[3], "after half a second Enter moves on from the page (%s)" % c[4])
+	game.queue_free()
+
+
+func test_title_art() -> void:
+	# Castro, 23 Dec: the title shows Roc's headshot and a spinning ball (tools/ui/make_title.py).
+	var roc: Texture2D = load("res://assets/ui/title/roc.png")
+	var ball: Texture2D = load("res://assets/ui/title/ball.png")
+	check(roc != null and roc.get_height() >= 120 and roc.get_width() >= 120, "the title has Roc's big headshot")
+	check(ball != null and ball.get_height() % ball.get_width() == 0 and ball.get_height() / ball.get_width() >= 8,
+		"the title ball is a sheet of square frames")
+	if ball != null:
+		var img := ball.get_image()
+		var w := img.get_width()
+		var differ := 0
+		var opaque := 0
+		for y in w:
+			for x in w:
+				var c0 := img.get_pixel(x, y)
+				if c0.a > 0.5:
+					opaque += 1
+				var c1 := img.get_pixel(x, w + y)
+				if not c0.is_equal_approx(c1):
+					differ += 1
+		check(opaque > w * w * 0.7, "the ball fills its frame")
+		check(differ > 0, "the ball turns from one frame to the next")
+
+
 func test_portraits() -> void:
 	# Castro's headshot grid (23 Dec): all twelve characters have an 80 x 64 portrait whose tank top is
 	# marked (kit and stripes), so it can be repainted; painting gives a texture of the right size.
@@ -1139,6 +1215,8 @@ func test_stages_and_sprites() -> void:
 	if stage_list.size() == 5:
 		check(stage_list[0].surface == "grass", "Puiggròs is a grass court")
 		check(_close(stage_list[1].ball_color, Color("ff4fa3")), "El Masnou has the pink ball")
+		check(stage_list[1].opponent_kit[0].r > 0.9 and stage_list[1].opponent_kit[0].b < 0.5 and stage_list[1].opponent_trim[0].b > 0.9,
+			"El Masnou plays in yellow with white stripes (Castro, 23 Dec)")
 		check(stage_list[4].opponent_sunglasses, "Melbourne opponents wear sunglasses")
 		var names := []
 		for st in stage_list:

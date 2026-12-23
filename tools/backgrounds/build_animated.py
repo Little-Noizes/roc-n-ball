@@ -266,8 +266,10 @@ def puiggros():
         v = np.sin(2 * np.pi * (XX / 88 + YY / 26 - f / 16)) + .35 * gr
         fr.append(np.clip(a * np.where(v > .95, 1.13, np.where(v < -1.0, .92, 1))[..., None], 0, 255))
     s.patch('fields', fr, gold, 6)
-    # The tractor drives along the track behind the wall, the trees and the vines.
-    P = dict(k=(40, 30, 40), r=(206, 58, 40), d=(140, 34, 34), w=(236, 226, 200), g=(110, 110, 120), y=(236, 180, 60), b=(120, 190, 230))
+    # The tractor drives along the track behind the wall, the trees and the vines. Green with the wheel rims
+    # filled in yellow (Castro, 23 Dec); dark hub marks alternate between the two frames so the wheels turn.
+    P = dict(k=(40, 30, 40), r=(70, 150, 52), d=(36, 98, 40), w=(236, 226, 200), g=(110, 110, 120), y=(236, 180, 60),
+             b=(120, 190, 230), Y=(248, 212, 56), o=(206, 156, 26))
     body = """
 ......kkkkkk......k...
 ......kbbbbk......k...
@@ -281,9 +283,15 @@ kkkggkkkkk.....kkggkk.
 kkkggkkkkk.....kgkkgk.
 kkgkkgkkk......kkggkk.
 .kkkkkkk........kkkk.."""
-    t1 = art(body, P); t2 = t1.copy()
-    t2[7:11, 0:9] = art("kkkggkkkk\nkgkkkkgkk\nkgkkkkgkk\nkkkggkkk.", P)[:, :9]
-    t2[8:11, 15:21] = art("kgkkgk\nkkggkk\nkgkkgk", P)
+    def wheels(t, rear, front):
+        for (r0, c0), txt in (((5, 0), rear), ((7, 15), front)):
+            w = art(txt, P)
+            put = w[..., 3] > 0
+            t[r0:r0 + w.shape[0], c0:c0 + w.shape[1]][put] = w[put]
+        return t
+    rear = "..kkkkk..\n.kkYYYkk.\n{}\n.kkooookk\n.kkkkkkk."
+    t1 = wheels(art(body, P), rear.format("kkYYkYokk\nkkYYkYokk\nkkYYkookk"), "kkkkk.\nkkYYkk\nkYkYok\nkkookk\n.kkkk.")
+    t2 = wheels(art(body, P), rear.format("kkYYYYokk\nkkYkkkokk\nkkYYoookk"), "kkkkk.\nkkYYkk\nkYYkok\nkkookk\n.kkkk.")
     dust = []
     for i in range(4):
         im = np.zeros((12, 34, 4)); im[:, 12:] = (t1, t2)[i % 2]

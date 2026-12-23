@@ -18,7 +18,8 @@ const RAY_B := Color("1a225c")
 const PANEL := Color(0.03, 0.05, 0.14, 0.78)
 const DIM := Color(1, 1, 1, 0.6)
 const PIP_ON := Color("ffb45a")
-const PIP_OFF := Color("2a2f5a")
+const PIP_OFF := Color("8a93d0")     # empty pips: light enough to read on the rays (Castro, 23 Dec)
+const PIP_BACK := Color("1c1430")    # dark strip behind the pips, like the letters' outline
 const CARD_W := 88
 const CARD_H := 36
 ## Tournament route: cards snake left to right, then down and back (Melbourne last).
@@ -36,6 +37,8 @@ var stages: Array = []
 var chars: Dictionary = {}
 var partners: Array = []
 var cards: Dictionary = {}
+var title_roc: Texture2D
+var title_ball: Texture2D
 var scenery: AnimatedBackground
 var _sprites: Dictionary = {}
 
@@ -56,6 +59,8 @@ func setup() -> void:
 			partners.append(id)
 	for st: StageData in stages:
 		cards[st.id] = load("res://assets/ui/cards/%s.png" % st.id)
+	title_roc = load("res://assets/ui/title/roc.png")      # tools/ui/make_title.py
+	title_ball = load("res://assets/ui/title/ball.png")
 	scenery = AnimatedBackground.new()
 	scenery.position = Vector2(-16, 0)
 	scenery.show_behind_parent = true
@@ -186,16 +191,21 @@ func _menu_list(keys: Array, y0: float, step: float, selected: int) -> void:
 # ----------------------------------------------------------------- screens
 
 func _draw_title() -> void:
-	_rays()
-	_t(160, 86, Txt.get_text("title"), "title", 4)
-	_t(160, 112, Txt.get_text("subtitle"), "menu", 2)
-	_shadow(138, 208, 2)
-	_shadow(184, 208, 2)
-	_sprite(_frames("roc"), "idle", 138, 208, 1, Color.WHITE, 2)
-	_sprite(_frames("teo"), "idle", 184, 208, -1, Color.WHITE, 2)
+	# Castro, 23 Dec: "Roc and ball": his headshot from the final grid, big, and a spinning volleyball
+	# that bobs on the right; the rays turn around the ball.
+	var bob := sin(time * 2.4) * 4.0
+	var ball_c := Vector2(250, 146 + bob)
+	_rays(Vector2(250, 146))
+	draw_texture(title_roc, Vector2(6, 240 - title_roc.get_height()))
+	var n := int(title_ball.get_height() / title_ball.get_width())
+	var bw := title_ball.get_width()
+	var f := int(time * 10.0) % n
+	draw_texture_rect_region(title_ball, Rect2(ball_c - Vector2(bw, bw) * 0.5, Vector2(bw, bw)), Rect2(0, f * bw, bw, bw))
+	_t(160, 40, Txt.get_text("title"), "title", 4)
+	_t(160, 64, Txt.get_text("subtitle"), "menu", 2)
 	if _blink():
-		_t(160, 222, Txt.get_text("press_enter"), "hud_sel")
-	_t(160, 234, Txt.get_text("year"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
+		_t(250, 206, Txt.get_text("press_enter"), "hud_sel")
+	_t(250, 226, Txt.get_text("year"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 
 
 func _draw_menu() -> void:
@@ -255,6 +265,7 @@ func _portrait_panel(id: String, x: float, y: float, face: int) -> void:
 
 
 func _pips(cx: float, y: float, value: int) -> void:
+	draw_rect(Rect2(cx - 31, y - 6, 61, 6), PIP_BACK)
 	for p in 10:
 		draw_rect(Rect2(cx - 30 + p * 6, y - 5, 5, 4), PIP_ON if p < value else PIP_OFF)
 

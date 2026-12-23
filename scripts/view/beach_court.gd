@@ -60,6 +60,7 @@ var partner_skill: AISkill
 ## Enter after the result hands back to the tournament through match_finished.
 signal match_finished(won: bool)
 var tournament := false
+var result_sent := false     # the result goes to the game once
 var config := {}     ## {"stage": index, "level": index, "partner": character id}
 
 
@@ -130,6 +131,7 @@ func _set_scenery(id: String) -> void:
 
 
 func new_match() -> void:
+	result_sent = false
 	# Developer flags after "--": --demo lets the AI play Roc too; --seed=N fixes the random seed.
 	var args := OS.get_cmdline_user_args()
 	var demo := "--demo" in args
@@ -168,7 +170,12 @@ func _unhandled_input(event: InputEvent) -> void:
 		paused = not paused
 	elif event.is_action_pressed("confirm") and sim.state == MatchSim.State.OVER:
 		if tournament:
-			match_finished.emit(sim.winner == 0)
+			# Mark the key press as used before leaving, or the same Enter also reaches the game's menus
+			# and skips the next screen (Castro's bug, 23 Dec: no champions page after winning the final).
+			get_viewport().set_input_as_handled()
+			if not result_sent:
+				result_sent = true
+				match_finished.emit(sim.winner == 0)
 		else:
 			new_match()
 	elif tournament:

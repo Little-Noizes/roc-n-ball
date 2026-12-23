@@ -14,6 +14,7 @@ const SCREEN_NAMES := {S.INTRO: "intro", S.TITLE: "title", S.MENU: "menu", S.LEV
 const MATCH_SCENE := preload("res://scenes/beach_court.tscn")
 const INTRO_VIDEO := "res://assets/video/intro.ogv"
 const INTRO_SECONDS := 30.0
+const AFTER_MATCH_SECONDS := 0.5    # keys ignored this long on the page after a match
 const STAGES := 5
 
 var state := S.INTRO
@@ -22,6 +23,7 @@ var court: Node = null
 var video: VideoStreamPlayer = null
 var intro_time := 0.0
 var menu_cursor := 0
+var after_match := 0.0
 ## Tests only: called with the match screen right after it is added (to run its _ready outside a frame).
 var match_ready_hook: Callable
 
@@ -89,7 +91,9 @@ func _start_match() -> void:
 
 ## The match result, from the match screen (Enter on its result overlay).
 func on_match_finished(won: bool) -> void:
+	after_match = AFTER_MATCH_SECONDS
 	if court != null:
+		remove_child(court)       # out of the tree now, so no later key reaches it before it's freed
 		court.queue_free()
 		court = null
 	if not won:
@@ -109,6 +113,7 @@ func on_match_finished(won: bool) -> void:
 
 
 func _process(delta: float) -> void:
+	after_match = maxf(after_match - delta, 0.0)
 	if state == S.INTRO and video == null:
 		intro_time += delta
 		if intro_time >= INTRO_SECONDS:
@@ -120,8 +125,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	for action in ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_cancel"]:
 		if event.is_action_pressed(action):
-			press(action)
 			get_viewport().set_input_as_handled()
+			if after_match > 0.0:
+				return        # keys still being mashed from the match (Space is also ui_accept) don't skip this page
+			press(action)
 			return
 
 
