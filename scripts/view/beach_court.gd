@@ -160,7 +160,8 @@ func new_match() -> void:
 		tn = t.duplicate()
 		tn.points_to_win = 3
 	sim = MatchSim.new(tn, profiles, not demo, seed_value)
-	sim.set_skills(levels[level_index] if demo else partner_skill, levels[level_index])
+	var opp_skill: AISkill = levels[level_index].improved(stage.ai_step)
+	sim.set_skills(opp_skill if demo else partner_skill, opp_skill)
 	sim.point_awarded.connect(_on_point)
 	sim.contact_made.connect(_on_contact)
 	sim.serve_waiting.connect(_on_serve_waiting)
@@ -565,7 +566,7 @@ func celebration_offset(p: PlayerBody) -> Vector2:
 	var u := celebrate_t / CELEBRATE_SECONDS
 	var k := smoothstep(0.0, 0.25, u) * (1.0 - smoothstep(0.8, 1.0, u))
 	var side := signf(p.x - mate.x) if p.x != mate.x else (1.0 if p.slot == 0 else -1.0)
-	var mid := (p.x + mate.x) * 0.5 + side * 7.0
+	var mid := (p.x + mate.x) * 0.5 + side * 10.0
 	var jump := sin(PI * clampf((celebrate_t - 0.1) / 0.65, 0.0, 1.0)) * 26.0
 	return Vector2((mid - p.x) * k, -jump)
 

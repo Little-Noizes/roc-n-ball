@@ -655,6 +655,10 @@ def melbourne():
             im[dy:dy + 8, c, :3] = fl[:, c]; im[dy:dy + 8, c, 3] = 255
         ff.append(im)
     s.add('flag', ff, 222, 71, 5)
+    # Kangaroo hopping along the beach (Castro, 24 Dec 2026; add_kangaroo.py, no shared random numbers)
+    import add_kangaroo
+    fr, kx, ky, kfps, kseq, kpath, kperiod = add_kangaroo.layer()
+    s.add('kangaroo', fr, kx, ky, kfps, kseq, kpath, kperiod)
     s.save()
 
 

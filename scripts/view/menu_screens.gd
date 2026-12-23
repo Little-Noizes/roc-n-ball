@@ -262,15 +262,33 @@ func _portrait_panel(id: String, x: float, y: float, face: int) -> void:
 	var size := PORTRAIT_CROP.size * 2.0
 	draw_rect(Rect2(x - 1, y - 1, size.x + 2, size.y + 2), PixelText.BROWN)
 	_sky(Rect2(x, y, size.x, size.y))
-	var tex := _portrait(id)
+	# Castro chose option B (24 Dec): the panel at twice the detail, 108 x 112 game pixels at 1x, from the
+	# full-size roster (tools/portraits/make_hi_portraits.py); the 80 x 64 headshot doubled is the fallback.
+	var hi := _hi_portrait(id)
+	var tex: Texture2D = hi if hi != null else _portrait(id)
 	if tex == null:
 		return
+	var src := Rect2(Vector2.ZERO, size) if hi != null else PORTRAIT_CROP
 	if face > 0:
-		draw_texture_rect_region(tex, Rect2(x, y, size.x, size.y), PORTRAIT_CROP)
+		draw_texture_rect_region(tex, Rect2(x, y, size.x, size.y), src)
 	else:
 		draw_set_transform(Vector2(x + size.x, y), 0, Vector2(-1, 1))
-		draw_texture_rect_region(tex, Rect2(0, 0, size.x, size.y), PORTRAIT_CROP)
+		draw_texture_rect_region(tex, Rect2(0, 0, size.x, size.y), src)
 		draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)
+
+
+var _hi: Dictionary = {}
+
+
+func _hi_portrait(id: String) -> Texture2D:
+	if not _hi.has(id):
+		var path := "res://assets/portraits/hi/%s.png" % id
+		var tex: Texture2D = null
+		if ResourceLoader.exists(path):
+			# Through an Image: a texture first loaded inside _draw() came out blank (white) here.
+			tex = ImageTexture.create_from_image((load(path) as Texture2D).get_image())
+		_hi[id] = tex
+	return _hi[id]
 
 
 func _pips(cx: float, y: float, value: int) -> void:

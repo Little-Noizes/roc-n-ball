@@ -100,7 +100,7 @@ func has_sound(name: String) -> bool:
 
 func _note(name: String) -> void:
 	history.append(name)
-	if history.size() > 200:
+	if history.size() > 5000:
 		history.pop_front()
 
 

@@ -18,3 +18,4 @@ opponent_trim = PackedColorArray(0.957, 0.957, 0.957, 1, 0.667, 0.675, 0.737, 1)
 opponent_sunglasses = false
 opponent_1 = ExtResource("3_opp1")
 opponent_2 = ExtResource("4_opp2")
+ai_step = 0.02

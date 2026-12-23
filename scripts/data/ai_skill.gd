@@ -29,3 +29,22 @@ extends Resource
 @export var jump_scale: float = 1.0
 ## Chance of a power serve instead of a safe one.
 @export var power_serve_chance: float = 0.2
+
+
+## This level made 'step' better (0.02 = 2%): quicker to react, fewer misreads and mistimed presses,
+## more blocks and dives. Castro (24 Dec): opponents 2% better at each stage from Puiggròs, on top of
+## their rising attributes. Jump height is left alone (on Normal and Difícil everyone jumps the same).
+func improved(step: float) -> AISkill:
+	if step <= 0.0:
+		return self
+	var s: AISkill = duplicate()
+	var k := 1.0 + step
+	s.reaction = reaction / k
+	s.read_error = read_error / k
+	s.press_early = press_early / k
+	s.press_late = press_late / k
+	s.block_timing_error = block_timing_error / k
+	s.block_delay = block_delay / k
+	s.block_chance = minf(block_chance * k, 1.0)
+	s.dive_chance = minf(dive_chance * k, 1.0)
+	return s

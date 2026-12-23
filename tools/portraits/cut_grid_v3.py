@@ -19,6 +19,7 @@ from PIL import Image
 sys.path.insert(0, os.path.dirname(__file__))
 import cut_grid as C
 import cut_white
+import roc_brows
 
 GRID = 'assets/reference/characters/headshots/headshots-grid-v3-approved.jpg'
 COLS = [(0, 312), (312, 624), (624, 936), (936, 1248)]
@@ -46,6 +47,8 @@ def main():
     for i, k in enumerate(C.IDS):
         (x0, x1), (y0, y1) = COLS[i % 4], ROWS[i // 4]
         img = cut_white.cut(g[y0:y1, x0:x1], eyes=(150, 70, x1 - x0, 170), pockets=k not in PALE_HAIR)
+        if k == 'roc':
+            img = roc_brows.brows(img)      # Castro, 24 Dec: light brown eyebrows, not black
         ref_skin, ref_body = skin(old[k]), old[k][..., 3] > 0
         best = None
         for ear in range(0, 60):

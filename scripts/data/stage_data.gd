@@ -20,3 +20,6 @@ extends Resource
 @export var opponent_kit: PackedColorArray = PackedColorArray()
 @export var opponent_trim: PackedColorArray = PackedColorArray()
 @export var opponent_sunglasses: bool = false
+## How much better the opponents' AI plays here than the chosen level (0.02 = 2%). Castro, 24 Dec:
+## +2% per stage from Puiggròs (0, 2, 4, 6, 8%).
+@export var ai_step: float = 0.0

@@ -72,6 +72,8 @@ func _initialize() -> void:
 		"test_audio_flow",
 		"test_match_sounds",
 		"test_stage_sounds",
+		"test_stage_ai_step",
+		"test_hi_portraits",
 	]
 	for name in tests:
 		var before := failed
@@ -1526,6 +1528,16 @@ func test_stage_sounds() -> void:
 	_run_scenery(bcn, 25.0, 1.0)
 	check(float(cab["g"]) < 0.1, "and goes quiet while it waits at the tower")
 	bcn.queue_free()
+	var mel := _court(4)
+	check(mel.scenery.layer_index("kangaroo.png") >= 0, "a kangaroo hops along Brighton beach")
+	var n: int = snd().history.size()
+	_run_scenery(mel, 4.0, 2.0)
+	var hops: int = snd().history.slice(n).count("sfx_kangaroo_hop")
+	check(hops >= 3 and hops <= 5, "one hop sound per landing (%d in 2 s)" % hops)
+	n = snd().history.size()
+	_run_scenery(mel, 30.0, 2.0)
+	check(snd().history.slice(n).count("sfx_kangaroo_hop") == 0, "no hops heard once it has gone")
+	mel.queue_free()
 	snd().stop_all()
 
 
@@ -1537,3 +1549,45 @@ func _run_scenery(court: Node, from: float, seconds: float) -> void:
 	for i in int(seconds * 60):
 		court.scenery.time += 1.0 / 60.0
 		court.stage_sounds._process(1.0 / 60.0)
+
+
+func test_stage_ai_step() -> void:
+	# Castro (24 Dec): opponents 2% better at each stage, from Puiggròs (0, 2, 4, 6, 8%).
+	await process_frame
+	var expect := [0.0, 0.02, 0.04, 0.06, 0.08]
+	for i in 5:
+		var court := _court(i)
+		var lvl: AISkill = court.levels[1]
+		var opp: AISkill = court.sim.skills[2]
+		check(absf(court.stage.ai_step - expect[i]) < 0.0001, "%s: opponents %d%% better" % [court.stage.id, int(round(expect[i] * 100))])
+		check(absf(opp.reaction - lvl.reaction / (1.0 + expect[i])) < 0.0001 and opp.read_error <= lvl.read_error, "%s: they react quicker and misread less" % court.stage.id)
+		check(court.sim.skills[0] == null and court.sim.skills[1] == court.partner_skill, "%s: Teo keeps his own level" % court.stage.id)
+		check(court.sim.players[2].jump_scale == lvl.jump_scale, "%s: jump height unchanged" % court.stage.id)
+		court.queue_free()
+	check(levels_unchanged(), "the level files themselves are not changed")
+
+
+func levels_unchanged() -> bool:
+	var n: AISkill = load("res://data/difficulty/normal.tres")
+	return absf(n.reaction - 0.25) < 0.0001
+
+
+func test_hi_portraits() -> void:
+	# Castro chose option B (24 Dec): select-screen panels at twice the detail (108 x 112 at 1x).
+	for id in ["roc", "teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta", "bruce", "jess"]:
+		var path := "res://assets/portraits/hi/%s.png" % id
+		check(ResourceLoader.exists(path), "%s has a detailed panel portrait" % id)
+		if not ResourceLoader.exists(path):
+			continue
+		var im: Image = (load(path) as Texture2D).get_image()
+		check(im.get_width() == 108 and im.get_height() == 112, "%s panel portrait is 108 x 112" % id)
+		check(im.get_pixel(54, 60).a > 0.5 and im.get_pixel(1, 1).a < 0.5, "%s: face in the middle, clear corner for the sky" % id)
+	# Roc's eyebrows are light brown now, not black (Castro, 24 Dec): no near-black pixels in the brow band.
+	var roc: Image = (load("res://assets/portraits/hi/roc.png") as Texture2D).get_image()
+	var dark := 0
+	for y in range(26, 38):          # the brow band (black brows gave 103 dark pixels here)
+		for x in range(50, 96):
+			var c := roc.get_pixel(x, y)
+			if c.a > 0.5 and c.v < 0.25:
+				dark += 1
+	check(dark < 50, "Roc's brows are light brown, not black (%d dark pixels)" % dark)

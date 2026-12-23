@@ -19,6 +19,7 @@ from scipy import ndimage
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'portraits'))
 import cut_grid
 import cut_white
+import roc_brows
 V3 = 'assets/reference/characters/headshots/headshots-grid-v3-approved.jpg'
 
 HEIGHT = 150
@@ -30,6 +31,7 @@ OUT = 'assets/ui/title'
 def roc():
     g = np.asarray(Image.open(V3).convert('RGB'))
     img = cut_white.cut(g[0:276, 0:312], eyes=(180, 90, 305, 145))
+    img = roc_brows.brows(img)          # Castro, 24 Dec: light brown eyebrows, not black
     out = cut_white.shrink(img, HEIGHT)
     Image.fromarray(out).save(f'{OUT}/roc.png')
     return out.shape
