@@ -278,19 +278,17 @@ RCH = {'A': 'Am G F E Am G F E'.split(), 'B': 'Dm Am E Am Dm Am E E'.split(), 'C
 
 def strum(s, bus, time_s, sym, kind, gain):
     notes = [midi(n) for n in GTR[sym]]
-    # Castro, 24 Dec: the guitar was too loud and aggressive. Softer strings (darker pluck), slower and
-    # lighter strums, quieter up-strokes and golpe; the bus is quieter and filtered below (nylon warmth).
     if kind == 'D':
-        order, gap, g, mute = notes, 0.013, 1.0, 0.0
+        order, gap, g, mute = notes, 0.009, 1.0, 0.0
     elif kind == 'U':
-        order, gap, g, mute = notes[::-1][:3], 0.009, 0.4, 0.0
+        order, gap, g, mute = notes[::-1][:4], 0.006, 0.55, 0.0
     else:   # golpe: muted chord and a knock on the top
-        order, gap, g, mute = notes[1:], 0.004, 0.35, 1.0
+        order, gap, g, mute = notes, 0.003, 0.6, 1.0
     for i, m in enumerate(order):
-        x = pluck(m, 0.11 if mute else 0.32, 0.996, 0.3, mute, i)
+        x = pluck(m, 0.11 if mute else 0.32, 0.996, 0.65, mute, i)
         s.put(bus, x, time_s + i * gap, -0.25 + 0.1 * i / len(order), gain * g / 3)
     if kind == 'G':
-        s.put('perc', drum('palma_soft'), time_s, -0.2, gain * 0.6)
+        s.put('perc', drum('palma_soft'), time_s, -0.2, gain * 0.8)
 
 
 def barceloneta():
@@ -301,7 +299,7 @@ def barceloneta():
         for i, c in enumerate(RCH[sec]):
             bar = b0 + i
             for k, kind in enumerate('DUGUDUGU'):
-                strum(s, 'gtr', s.at(bar, k * 0.5) + (0.012 if kind == 'U' else 0), c, kind, 0.75)
+                strum(s, 'gtr', s.at(bar, k * 0.5) + (0.012 if kind == 'U' else 0), c, kind, 1.3)
             s.put('gtr', pluck(midi(GTR[c][-1]) + 0, 0.08, 0.99, 0.8, 1.0), s.at(bar, 1.75), 0.2, 0.15)
             r = root_of(c.rstrip('7'), 2)
             for k, iv, ln in ((0, 0, 3), (6, 7, 2), (8, 0, 3), (14, 7, 2)):
@@ -322,8 +320,10 @@ def barceloneta():
             s.lines('harm', b0, [harmonise(b, A_MIN, -2) for b in lines], chip, gain=0.22, duty=0.125, pan=-0.2)
         if voices == 0:
             s.lines('lead', b0, lines, lambda m, d: pluck(m, d, 0.998, 0.7), gain=0.75, pan=0.1)
-    bus_filter(s, 'gtr', lambda x: lp(x, 2600))
-    return s.render({'lead': (0.18, 0.08), 'harm': (0.16, 0.0), 'gtr': (0.22, 0.0), 'perc': (0.08, 0.0)})
+    # Castro, 24 Dec: the plucked bass was the harsh 'guitar'. Low-pass at 250 Hz and 4 dB down.
+    bus_filter(s, 'bass', lambda x: lp(x, 250, 4))
+    s.bus('bass')[:] *= 10 ** (-4 / 20)
+    return s.render({'lead': (0.18, 0.08), 'harm': (0.16, 0.0), 'gtr': (0.14, 0.0), 'perc': (0.08, 0.0)})
 
 
 # =================================================================== MELBOURNE: rock
