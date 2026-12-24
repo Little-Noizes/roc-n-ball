@@ -512,3 +512,11 @@ def reverb_ir(x, loop, seconds=1.6):
             y = np.fft.irfft(np.fft.rfft(ch, L) * np.fft.rfft(ir, L), L)[:n]
             out.append(y)
     return np.stack(out)
+
+
+def bus_filter(song, bus, fn):
+    """Filter one bus (e.g. a gentler guitar); on a loop the filter runs over two laps so the seam stays clean."""
+    b = song.bus(bus)
+    n = song.n
+    for c in range(2):
+        b[c] = fn(np.tile(b[c], 2))[n:] if song.loop else fn(b[c])
