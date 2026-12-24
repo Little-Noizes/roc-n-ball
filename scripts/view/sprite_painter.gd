@@ -8,6 +8,8 @@ extends RefCounted
 ## Painting at load time lets one body serve every character and every stage kit.
 
 const INK := Color8(26, 16, 16)
+## Eye whites in the option 2 heads (24 Dec 2026): fixed, like the ink.
+const EYE := Color8(250, 248, 240)
 ## Frames every set must have (the poses the match screen draws).
 const REQUIRED_FRAMES := ["idle", "run0", "run1", "run2", "run3", "run4", "run5", "run6", "run7",
 	"bump", "set", "jump_hit", "spike", "dive", "celebrate"]
@@ -49,6 +51,8 @@ static func paint(set_name: String, ramps: Dictionary) -> Dictionary:
 		var c: Color
 		if cls == "ink":
 			c = INK
+		elif cls == "eye":
+			c = EYE
 		elif cls == "hx" or cls == "sx":
 			c = ramp_at(ramps["hair" if cls == "hx" else "skin"], idx / 7.0)
 		else:

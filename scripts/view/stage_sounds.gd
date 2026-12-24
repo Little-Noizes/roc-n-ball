@@ -32,6 +32,7 @@ func setup(scn: AnimatedBackground, stage_id: String) -> void:
 			p.attenuation = 0.0
 			p.panning_strength = 1.0
 			p.volume_db = -80.0
+			p.bus = "Effects"
 			add_child(p)
 			p.play()
 			d["player"] = p

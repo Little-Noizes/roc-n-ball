@@ -9,6 +9,8 @@ extends Node2D
 ## The match screen (scenes/beach_court.tscn) still runs on its own with the developer keys.
 
 enum S { INTRO, TITLE, MENU, LEVEL, PARTNER, ROUTE, VS, MATCH, CONTROLS, CREDITS, DEFEAT, UNLOCK, CHAMPIONS }
+const MENU_SOUND := 2     ## main menu: TORNEIG, CONTROLS, SO, CRÈDITS
+var sound_icon: SoundIcon
 const SCREEN_NAMES := {S.INTRO: "intro", S.TITLE: "title", S.MENU: "menu", S.LEVEL: "level", S.PARTNER: "partner",
 	S.ROUTE: "route", S.VS: "vs", S.CONTROLS: "controls", S.CREDITS: "credits", S.DEFEAT: "defeat",
 	S.UNLOCK: "unlock", S.CHAMPIONS: "champions"}
@@ -34,6 +36,11 @@ var match_ready_hook: Callable
 func _ready() -> void:
 	screens = MenuScreens.new()
 	add_child(screens)
+	var icon_layer := CanvasLayer.new()
+	icon_layer.layer = 12
+	add_child(icon_layer)
+	sound_icon = SoundIcon.new()
+	icon_layer.add_child(sound_icon)
 	screens.level = 0
 	screens.partner_id = "teo"
 	_go(S.INTRO)
@@ -43,6 +50,8 @@ func _go(s: S) -> void:
 	var from := state
 	state = s
 	screens.visible = s != S.MATCH
+	if sound_icon:
+		sound_icon.visible = s != S.INTRO
 	_music_for(s, from)
 	match s:
 		S.INTRO:
@@ -176,6 +185,14 @@ func _process(delta: float) -> void:
 			_go(S.TITLE)
 
 
+## M switches the sound on any screen, matches included (Castro, 24 Dec); the speaker icon shows it.
+func _input(event: InputEvent) -> void:
+	var k := event as InputEventKey
+	if k and k.pressed and not k.echo and k.physical_keycode == KEY_M:
+		Sound.cycle_mode(1)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if state == S.MATCH:
 		return
@@ -216,10 +233,13 @@ func _press(action: String, accept: bool, back: bool) -> void:
 				_go(S.MENU)
 		S.MENU:
 			if action == "ui_up" or action == "ui_down":
-				menu_cursor = wrapi(menu_cursor + (1 if action == "ui_down" else -1), 0, 3)
+				menu_cursor = wrapi(menu_cursor + (1 if action == "ui_down" else -1), 0, 4)
 				screens.cursor = menu_cursor
+			elif menu_cursor == MENU_SOUND and (accept or action == "ui_left" or action == "ui_right"):
+				Sound.cycle_mode(-1 if action == "ui_left" else 1)
+				Sound.sfx("sfx_menu_select")
 			elif accept:
-				_go([S.LEVEL, S.CONTROLS, S.CREDITS][menu_cursor])
+				_go([S.LEVEL, S.CONTROLS, S.LEVEL, S.CREDITS][menu_cursor])
 			elif back:
 				_go(S.TITLE)
 		S.LEVEL:

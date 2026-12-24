@@ -25,12 +25,12 @@ LIGHT = np.array([0.55, -0.83])
 N4 = [[0, 1, 0], [1, 1, 1], [0, 1, 0]]
 
 BODIES = {
-    'man': dict(thigh=9.5, shin=9.5, torso=11.0, uarm=9.6, farm=8.6, k=1.0,
+    'man': dict(thigh=8.7, shin=8.7, torso=10.6, uarm=9.4, farm=8.4, k=1.0,
                 chest=(4.2, 3.4), waist=(3.0, 3.2), hips=(3.4, 3.6), shoulder=(3.6, 2.8), front_w=(4.6, 3.7, 4.8, 3.9)),
-    'woman': dict(thigh=9.2, shin=9.2, torso=10.4, uarm=9.2, farm=8.2, k=0.92,
+    'woman': dict(thigh=8.7, shin=8.7, torso=10.6, uarm=9.1, farm=8.1, k=0.92,
                   chest=(4.0, 3.0), waist=(2.6, 2.9), hips=(3.5, 3.9), shoulder=(3.3, 2.6), front_w=(4.7, 3.2, 4.4, 3.6)),
 }
-BODIES['tall'] = dict(BODIES['woman'], thigh=11.0, shin=11.0, torso=11.2, uarm=10.0, farm=9.0)
+BODIES['tall'] = dict(BODIES['woman'], thigh=10.4, shin=10.4, torso=11.2, uarm=9.9, farm=8.9)
 R0 = dict(hip=3.0, knee=2.5, ankle=1.9, sh=2.2, elb=1.9, wr=1.7, hand=2.3)
 
 

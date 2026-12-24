@@ -8,6 +8,12 @@ extends Node
 ## Effects can be panned: they are AudioStreamPlayer2D at an x position on the 320-pixel screen.
 
 const DATA := "res://data/audio.json"
+## Sound switch (Castro, 24 Dec): everything, music only, effects only, or nothing. Kept between sessions.
+enum Mode { ALL, MUSIC, EFFECTS, OFF }
+const MODE_KEYS := ["sound_all", "sound_music", "sound_fx", "sound_off"]
+const SETTINGS := "user://settings.cfg"
+signal mode_changed(mode: int)
+var mode: int = Mode.ALL
 const SFX_VOICES := 12
 const SCREEN_CENTRE := Vector2(160, 120)
 
@@ -38,10 +44,15 @@ func _ensure() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var data: Variant = JSON.parse_string(FileAccess.get_file_as_string(DATA))
 	cfg = data if data is Dictionary else {}
-	music_player = _player("music")
-	jingle_player = _player("jingle")
-	sting_player = _player("jingle")
-	amb_player = _player("stage")
+	for bus in ["Music", "Effects"]:
+		if AudioServer.get_bus_index(bus) < 0:
+			AudioServer.add_bus()
+			AudioServer.set_bus_name(AudioServer.bus_count - 1, bus)
+			AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
+	music_player = _player("Music")
+	jingle_player = _player("Music")
+	sting_player = _player("Music")
+	amb_player = _player("Effects")
 	jingle_player.finished.connect(_on_jingle_finished)
 	for i in SFX_VOICES:
 		var p := AudioStreamPlayer2D.new()
@@ -49,14 +60,54 @@ func _ensure() -> void:
 		p.attenuation = 0.0
 		p.panning_strength = 1.0
 		p.position = SCREEN_CENTRE
+		p.bus = "Effects"
 		add_child(p)
 		_sfx.append(p)
+	var cfg_file := ConfigFile.new()
+	if cfg_file.load(SETTINGS) == OK:
+		mode = clampi(int(cfg_file.get_value("sound", "mode", Mode.ALL)), 0, 3)
+	_apply_mode()
 
 
-func _player(_group: String) -> AudioStreamPlayer:
+func _player(bus: String) -> AudioStreamPlayer:
 	var p := AudioStreamPlayer.new()
+	p.bus = bus
 	add_child(p)
 	return p
+
+
+## Next (or previous) sound setting; saved at once.
+func cycle_mode(step := 1) -> void:
+	_ensure()
+	set_mode(wrapi(mode + step, 0, 4))
+
+
+func set_mode(m: int) -> void:
+	_ensure()
+	mode = m
+	_apply_mode()
+	var f := ConfigFile.new()
+	f.load(SETTINGS)
+	f.set_value("sound", "mode", mode)
+	f.save(SETTINGS)
+	mode_changed.emit(mode)
+
+
+func mode_key() -> String:
+	return MODE_KEYS[mode]
+
+
+func music_on() -> bool:
+	return mode == Mode.ALL or mode == Mode.MUSIC
+
+
+func effects_on() -> bool:
+	return mode == Mode.ALL or mode == Mode.EFFECTS
+
+
+func _apply_mode() -> void:
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Music"), not music_on())
+	AudioServer.set_bus_mute(AudioServer.get_bus_index("Effects"), not effects_on())
 
 
 ## dB for a sound: its group's volume plus the file's own adjustment.

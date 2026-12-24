@@ -84,7 +84,7 @@
 	"cr_code": "PROGRAMACIÓ I GRÀFICS",
 	"cr_code_n": "CLAUDE (ANTHROPIC)",
 	"cr_music": "MÚSICA I SO",
-	"cr_music_n": "DANIEL CASTRO",
+	"cr_music_n": "CLAUDE (ANTHROPIC)",
 	"cr_flag": "BANDERA ABORIGEN AUSTRALIANA",
 	"cr_flag_n": "DISSENY DE HAROLD THOMAS",
 	"cr_engine": "FET AMB GODOT ENGINE (LLICÈNCIA MIT)",
@@ -111,5 +111,10 @@
 	"label_partner": "PARELLA",
 	"partner_swap": "{a_lloc}, EN TEO JUGARÀ AL LLOC {de_nom}",
 	"partner_player": "JUGADOR",
-	"partner_mate": "PARELLA"
+	"partner_mate": "PARELLA",
+	"menu_sound": "SO",
+	"sound_all": "TOT",
+	"sound_music": "MÚSICA",
+	"sound_fx": "EFECTES",
+	"sound_off": "SENSE SO"
 }

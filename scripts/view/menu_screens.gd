@@ -11,7 +11,7 @@ const STAGE_PATHS := ["res://data/stages/1_puiggros.tres", "res://data/stages/2_
 	"res://data/stages/3_menorca.tres", "res://data/stages/4_barceloneta.tres", "res://data/stages/5_melbourne.tres"]
 const CHARACTERS := ["roc", "teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta", "bruce", "jess"]
 const LEVEL_IDS := ["facil", "normal", "dificil"]
-const MENU_KEYS := ["menu_torneig", "menu_controls", "menu_credits"]
+const MENU_KEYS := ["menu_torneig", "menu_controls", "menu_sound", "menu_credits"]
 
 const RAY_A := Color("10143c")
 const RAY_B := Color("1a225c")
@@ -182,6 +182,9 @@ func _home_stage(id: String) -> StageData:
 func _menu_list(keys: Array, y0: float, step: float, selected: int) -> void:
 	for i in keys.size():
 		var s := Txt.get_text(keys[i])
+		if keys[i] == "menu_sound":
+			var snd := get_node_or_null("/root/Sound")    # ← → or Enter change it
+			s = "%s: %s" % [s, Txt.get_text(snd.mode_key() if snd else "sound_all")]
 		var y := y0 + i * step
 		if i == selected:
 			_t(160, y, s, "menu_sel", 2)
@@ -214,7 +217,7 @@ func _draw_title() -> void:
 func _draw_menu() -> void:
 	_rays()
 	_t(160, 62, Txt.get_text("title"), "title", 3)
-	_menu_list(MENU_KEYS, 116, 28, cursor)
+	_menu_list(MENU_KEYS, 110, 26, cursor)
 	_t(160, 232, Txt.get_text("hint_updown"), "hud", 1, HORIZONTAL_ALIGNMENT_CENTER, DIM)
 
 
@@ -362,6 +365,8 @@ func _draw_card(i: int) -> void:
 	if locked:
 		draw_texture(cards[st.id], p, Color(0.12, 0.12, 0.2))
 		_t(p.x + CARD_W / 2, p.y + 28, "?", "banner", 3)
+	elif i > stage_index and i >= won:
+		draw_texture(_grey_card(st.id), p)      # still to come: you can see it, not too well
 	else:
 		draw_texture(cards[st.id], p)
 	var cx := p.x + CARD_W / 2
@@ -372,6 +377,32 @@ func _draw_card(i: int) -> void:
 		_t(cx, p.y + 22, Txt.get_text("route_won"), "banner")
 	elif i == stage_index and _blink():
 		draw_rect(Rect2(p - Vector2(2, 2), Vector2(CARD_W + 4, CARD_H + 4)), PixelText.SELECTED, false, 2.0)
+
+
+## Castro (24 Dec, option B): stages still to come drawn 80% grey at 70% brightness.
+const GREY_AMOUNT := 0.8
+const GREY_BRIGHTNESS := 0.7
+
+
+func _grey_card(id: String) -> Texture2D:
+	var key := "grey|" + id
+	if not _sprites.has(key):
+		_sprites[key] = ImageTexture.create_from_image(grey_image((cards[id] as Texture2D).get_image()))
+	return _sprites[key]
+
+
+static func grey_image(src: Image) -> Image:
+	var img := src.duplicate() as Image
+	img.decompress()
+	img.convert(Image.FORMAT_RGBA8)
+	for y in img.get_height():
+		for x in img.get_width():
+			var c := img.get_pixel(x, y)
+			var g := c.r * 0.299 + c.g * 0.587 + c.b * 0.114
+			var m := Color(lerpf(c.r, g, GREY_AMOUNT), lerpf(c.g, g, GREY_AMOUNT), lerpf(c.b, g, GREY_AMOUNT)) * GREY_BRIGHTNESS
+			m.a = c.a
+			img.set_pixel(x, y, m)
+	return img
 
 
 func _dots(a: Vector2, b: Vector2) -> void:

@@ -74,6 +74,9 @@ func _initialize() -> void:
 		"test_stage_sounds",
 		"test_stage_ai_step",
 		"test_hi_portraits",
+		"test_option2_sprites",
+		"test_sound_switch",
+		"test_route_grey",
 	]
 	for name in tests:
 		var before := failed
@@ -919,9 +922,9 @@ func test_roster() -> void:
 	check(top >= 43.5 and top <= 46.5, "Roc with Salt 8 jumps about 45 px (%.1f)" % top)
 	# Laura is the tallest: sprite 4 px taller than Roc's, and her hands, sweet spots, block and body go up with it.
 	var laura: CharacterProfile = c["laura"]
-	check(laura.height_bonus == 4 and laura.sprite_set == "head_laura", "Laura: her own head, 4 px taller")
-	var tall: Dictionary = SpritePainter.load_set("head_laura")
-	var std: Dictionary = SpritePainter.load_set("head_aina")     # same loose-hair head on the standard body
+	check(laura.height_bonus == 4 and laura.sprite_set == "o2_laura", "Laura: her own head, 4 px taller")
+	var tall: Dictionary = SpritePainter.load_set("o2_laura")
+	var std: Dictionary = SpritePainter.load_set("o2_marta")     # same long wavy hair on the standard body
 	check(int(tall["frames"]["idle"]["ay"]) - int(std["frames"]["idle"]["ay"]) == 4, "Laura's sprite stands 4 px taller than the others")
 	var tallest := true
 	for id in ALL_CHARACTERS:
@@ -965,11 +968,11 @@ func test_game_flow() -> void:
 	check(game.state == S.CONTROLS, "menu: CONTROLS opens the controls page")
 	game.press("ui_cancel")
 	game.press("ui_down")
+	game.press("ui_down")     # past SO (the sound switch, 24 Dec)
 	game.press("ui_accept")
 	check(game.state == S.CREDITS, "menu: CRÈDITS opens the credits")
 	game.press("ui_cancel")
-	game.press("ui_up")
-	game.press("ui_up")
+	game.press("ui_down")     # wraps round to TORNEIG
 	game.press("ui_accept")
 	check(game.state == S.LEVEL and game.screens.cursor == 0, "TORNEIG asks for the level, Fàcil first")
 	game.press("ui_accept")
@@ -1254,10 +1257,11 @@ func test_stages_and_sprites() -> void:
 			if ok:
 				var idle: Texture2D = frames["idle"]["tex"]
 				var height: int = frames["idle"]["ay"] + 1
-				check(height >= 44 and height <= 52, "%s stands %d px tall (expected about 48)" % [set_name, height])
+				check(height >= 44 and height <= 52 + prof.height_bonus, "%s stands %d px tall (expected about 48, Laura 4 more)" % [set_name, height])
 	# Every pixel label in every set is a known colour slot.
 	for set_name in ["roc", "curly_tall", "long", "short", "buzz", "medium", "long_shades", "short_shades", "buzz_shades", "medium_shades",
-			"head_teo", "head_laia", "head_pau", "head_riba", "head_laura", "head_bep", "head_aina", "head_pol", "head_marta", "head_bruce", "head_jess"]:
+			"head_teo", "head_laia", "head_pau", "head_riba", "head_laura", "head_bep", "head_aina", "head_pol", "head_marta", "head_bruce", "head_jess",
+			"o2_roc", "o2_teo", "o2_laia", "o2_pau", "o2_riba", "o2_laura", "o2_bep", "o2_aina", "o2_pol", "o2_marta", "o2_bruce", "o2_jess"]:
 		var s := SpritePainter.load_set(set_name)
 		var n: int = s["labels"].size()
 		var bad := 0
@@ -1591,3 +1595,138 @@ func test_hi_portraits() -> void:
 			if c.a > 0.5 and c.v < 0.25:
 				dark += 1
 	check(dark < 50, "Roc's brows are light brown, not black (%d dark pixels)" % dark)
+
+
+func test_option2_sprites() -> void:
+	# Castro chose option 2 (24 Dec): bodies built as pixel art, heads by hand, new moves.
+	await process_frame
+	var ids := ["roc", "teo", "laia", "pau", "riba", "laura", "bep", "aina", "pol", "marta", "bruce", "jess"]
+	for id in ids:
+		var prof: CharacterProfile = load("res://data/characters/%s.tres" % id)
+		check(prof.sprite_set == "o2_%s" % id, "%s uses the option 2 set" % id)
+		var s := SpritePainter.load_set(prof.sprite_set)
+		for f in ["serve", "block", "land", "lose", "fall", "ready", "windup"]:
+			check(s["frames"].has(f), "%s has the %s frame" % [id, f])
+		check(s["labels"].has("eye"), "%s's set has eye whites" % id)
+	var teo := SpritePainter.paint("o2_teo", {"hair": PackedColorArray([Color.RED, Color.RED, Color.RED, Color.RED]),
+		"skin": PackedColorArray([Color.BLUE, Color.BLUE, Color.BLUE, Color.BLUE]), "kit": PackedColorArray([Color.GREEN, Color.GREEN, Color.GREEN]),
+		"trim": PackedColorArray([Color.WHITE, Color.WHITE])})
+	var img: Image = (teo["idle"]["tex"] as Texture2D).get_image()
+	var eye := 0
+	for y in img.get_height():
+		for x in img.get_width():
+			if img.get_pixel(x, y).is_equal_approx(SpritePainter.EYE):
+				eye += 1
+	check(eye >= 1, "eye whites are painted (fixed colour)")
+	# Running: the head sits 1 px in front of where it is when standing (Castro, 24 Dec).
+	check(_head_front("o2_teo", "run0") - _head_front("o2_teo", "idle") >= 0, "the head leads the body when running")
+	# The new moves in a match.
+	var court := _court(0)
+	var sim: MatchSim = court.sim
+	var roc := sim.players[0]
+	sim.state = MatchSim.State.SERVE
+	sim.server = roc
+	check(court._frame_for(roc, 0, court._pose(roc)) == "serve", "the server holds the ball up to toss it")
+	sim.state = MatchSim.State.RALLY
+	court.land_t[0] = 0.1
+	roc.vx = 0.0
+	check(court._frame_for(roc, 0, court._pose(roc)) == "land", "a short crouch after landing")
+	court.land_t[0] = 0.0
+	check(court._frame_for(roc, 0, "block") == "block", "blocking uses the block frame, not the set")
+	sim.state = MatchSim.State.OVER
+	sim.winner = 1
+	check(court._frame_for(roc, 0, court._pose(roc)) == "lose" and court._frame_for(sim.players[2], 2, court._pose(sim.players[2])) == "celebrate",
+		"at the end the losers put their hands on their knees, the winners celebrate")
+	court.queue_free()
+
+
+## Rightmost head pixel (hx/sx labels) of a frame, measured from the frame's foot anchor.
+func _head_front(set_name: String, frame: String) -> int:
+	var s := SpritePainter.load_set(set_name)
+	var fr: Dictionary = s["frames"][frame]
+	var labels: Array = s["labels"]
+	var data: PackedByteArray = fr["data"]
+	var best := -999
+	for k in data.size():
+		var v := data[k]
+		if v != 255 and (String(labels[v]).begins_with("hx") or String(labels[v]).begins_with("sx")):
+			best = maxi(best, k % int(fr["w"]) - int(fr["ax"]))
+	return best
+
+
+func test_sound_switch() -> void:
+	# Castro (24 Dec): switch music, effects, both or nothing, from the menu (SO) or with M anywhere.
+	await process_frame
+	var snd: Node = snd()
+	var music_bus := AudioServer.get_bus_index("Music")
+	var fx_bus := AudioServer.get_bus_index("Effects")
+	check(music_bus > 0 and fx_bus > 0, "Music and Effects buses exist")
+	snd.set_mode(0)
+	check(not AudioServer.is_bus_mute(music_bus) and not AudioServer.is_bus_mute(fx_bus), "TOT: music and effects on")
+	snd.cycle_mode(1)
+	check(snd.mode == 1 and not AudioServer.is_bus_mute(music_bus) and AudioServer.is_bus_mute(fx_bus), "MÚSICA: music only")
+	snd.cycle_mode(1)
+	check(snd.mode == 2 and AudioServer.is_bus_mute(music_bus) and not AudioServer.is_bus_mute(fx_bus), "EFECTES: effects only")
+	snd.cycle_mode(1)
+	check(snd.mode == 3 and AudioServer.is_bus_mute(music_bus) and AudioServer.is_bus_mute(fx_bus), "SENSE SO: nothing")
+	var f := ConfigFile.new()
+	check(f.load("user://settings.cfg") == OK and int(f.get_value("sound", "mode", -1)) == 3, "the setting is saved for next time")
+	snd.cycle_mode(1)
+	check(snd.mode == 0, "and round again to TOT")
+	check(snd.music_player.bus == "Music" and snd.amb_player.bus == "Effects" and snd._sfx[0].bus == "Effects", "music and jingles on Music, effects and stage sounds on Effects")
+	for k in ["menu_sound", "sound_all", "sound_music", "sound_fx", "sound_off"]:
+		check(Txt.get_text(k) != k and _all_glyphs(Txt.get_text(k)), "%s has Catalan text with every letter" % k)
+	# Main menu: TORNEIG, CONTROLS, SO, CRÈDITS
+	var game: Node = load("res://scenes/game.tscn").instantiate()
+	root.add_child(game)
+	if game.screens == null:
+		game._ready()
+	var S: Dictionary = game.S
+	game._go(S.MENU)
+	game.press("ui_down")
+	game.press("ui_down")
+	check(game.menu_cursor == 2, "the SO item is third in the menu")
+	game.press("ui_accept")
+	check(game.state == S.MENU and snd.mode == 1, "Enter on SO changes the setting and stays on the menu")
+	game.press("ui_left")
+	check(snd.mode == 0, "← goes back a setting")
+	game.press("ui_down")
+	game.press("ui_accept")
+	check(game.state == S.CREDITS, "CRÈDITS is now the fourth item")
+	var ev := InputEventKey.new()
+	ev.physical_keycode = KEY_M
+	ev.pressed = true
+	game._input(ev)
+	check(snd.mode == 1 and game.sound_icon.shown < 0.1, "M switches the sound and shows the icon")
+	snd.set_mode(0)
+	game.queue_free()
+	check(Txt.get_text("cr_music_n") == "CLAUDE (ANTHROPIC)", "credits: MÚSICA I SO, CLAUDE (ANTHROPIC)")
+
+
+func _all_glyphs(s: String) -> bool:
+	for ch in s:
+		if not PixelText.has_char(ch):
+			return false
+	return true
+
+
+func test_route_grey() -> void:
+	# Castro (24 Dec, option B): stages still to come greyed (80%, 70% brightness); Melbourne stays hidden.
+	await process_frame
+	var src: Image = (load("res://assets/ui/cards/menorca.png") as Texture2D).get_image()
+	src.decompress()
+	var img: Image = MenuScreens.grey_image(src)
+	var sat_src := 0.0
+	var sat_grey := 0.0
+	var lum_src := 0.0
+	var lum_grey := 0.0
+	for y in range(0, img.get_height(), 3):
+		for x in range(0, img.get_width(), 3):
+			var a := src.get_pixel(x, y)
+			var b := img.get_pixel(x, y)
+			sat_src += a.s
+			sat_grey += b.s
+			lum_src += a.v
+			lum_grey += b.v
+	check(sat_grey < sat_src * 0.35, "coming stages lose most of their colour (%.2f of it left)" % (sat_grey / maxf(sat_src, 0.001)))
+	check(lum_grey < lum_src * 0.8 and lum_grey > lum_src * 0.4, "and are darker, but still visible (%.2f)" % (lum_grey / maxf(lum_src, 0.001)))

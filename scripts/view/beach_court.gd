@@ -71,6 +71,9 @@ var celebrate_team := -1
 var celebrate_t := 0.0
 var hands_tex: Texture2D = preload("res://assets/ui/hands_clap.png")
 var _was_on_ground: Array[bool] = [true, true, true, true]
+## Short crouch after landing from a jump (option 2 'land' frame), seconds left per player.
+var land_t: Array[float] = [0.0, 0.0, 0.0, 0.0]
+const LAND_SECONDS := 0.12
 var _was_diving: Array[bool] = [false, false, false, false]
 var config := {}     ## {"stage": index, "level": index, "partner": character id}
 
@@ -220,6 +223,8 @@ func _process(delta: float) -> void:
 			run_dist[i] += absf(sim.players[i].vx) * delta
 		banner_time = maxf(banner_time - delta, 0.0)
 		_movement_sounds()
+		for k in land_t.size():
+			land_t[k] = maxf(land_t[k] - delta, 0.0)
 		if celebrate_team >= 0:
 			var before := celebrate_t
 			celebrate_t += delta
@@ -244,6 +249,7 @@ func _movement_sounds() -> void:
 			Sound.sfx("sfx_jump", p.x)
 		elif not _was_on_ground[i] and p.on_ground:
 			Sound.sfx("sfx_land", p.x)
+			land_t[i] = LAND_SECONDS
 		var diving := p.is_diving()
 		if diving and not _was_diving[i]:
 			Sound.sfx("sfx_dive", p.x)
@@ -481,6 +487,10 @@ func _px_line(a: Vector2, b: Vector2, c: Color, thick: int = 2) -> void:
 func _pose(p: PlayerBody) -> String:
 	if sim.state == MatchSim.State.OVER and p.team == sim.winner:
 		return "celebrate"
+	if sim.state == MatchSim.State.OVER:
+		return "lose"
+	if p.action == "dive" and not p.is_diving() and p.recovery > 0.0 and p.recovery < 0.22:
+		return "land"                       # getting up at the end of a dive
 	if p.is_diving() or (p.action == "dive" and p.recovery > 0.0):
 		return "dive"
 	if p.is_blocking() and p.action_time >= 0.25:
@@ -501,6 +511,9 @@ func _pose(p: PlayerBody) -> String:
 		return "hold"
 	if absf(p.vx) > 12.0:
 		return "run"
+	var i := sim.players.find(p)
+	if i >= 0 and land_t[i] > 0.0:
+		return "land"
 	return "idle"
 
 
@@ -511,8 +524,16 @@ func _frame_for(p: PlayerBody, i: int, pose: String) -> String:
 			return "run%d" % (int(run_dist[i] / 8.0) % 8)
 		"bump":
 			return "bump"
-		"set", "block":
+		"set":
 			return "set"
+		"block":
+			return "block"
+		"hold":
+			return "serve"
+		"land":
+			return "land"
+		"lose":
+			return "lose"
 		"dive":
 			return "dive"
 		"celebrate":
