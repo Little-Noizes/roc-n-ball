@@ -43,6 +43,8 @@ def lut(labels, ramps):
         cls = l.rstrip('0123456789'); idx = int(l[len(cls):] or 0)
         if cls == 'ink':
             c = INK
+        elif cls == 'eye':
+            c = (250, 248, 240)
         elif cls in ('hx', 'sx'):
             c = ramp_at(ramps['hair' if cls == 'hx' else 'skin'], idx / 7.0)
         else:
