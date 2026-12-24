@@ -320,10 +320,11 @@ def barceloneta():
             s.lines('harm', b0, [harmonise(b, A_MIN, -2) for b in lines], chip, gain=0.22, duty=0.125, pan=-0.2)
         if voices == 0:
             s.lines('lead', b0, lines, lambda m, d: pluck(m, d, 0.998, 0.7), gain=0.75, pan=0.1)
-    # Castro, 24 Dec: the plucked bass was the harsh 'guitar'. Low-pass at 250 Hz and 4 dB down.
+    # Castro, 24 Dec: the plucked bass was the harsh 'guitar'. Low-pass at 250 Hz, then the filtered bass
+    # normalised so it peaks at -3 dBFS in the finished track (the old bass peaked at -3.7).
     bus_filter(s, 'bass', lambda x: lp(x, 250, 4))
-    s.bus('bass')[:] *= 10 ** (-4 / 20)
-    return s.render({'lead': (0.18, 0.08), 'harm': (0.16, 0.0), 'gtr': (0.14, 0.0), 'perc': (0.08, 0.0)})
+    return s.render({'lead': (0.18, 0.08), 'harm': (0.16, 0.0), 'gtr': (0.14, 0.0), 'perc': (0.08, 0.0)},
+                    stem_peak={'bass': -3.0})
 
 
 # =================================================================== MELBOURNE: rock

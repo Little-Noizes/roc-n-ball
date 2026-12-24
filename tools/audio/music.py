@@ -427,12 +427,12 @@ class Song:
                 self.put(bus, drum(name), self.at(bar + bi) + k * self.spb * 4 / steps + off + jit, pan, g)
 
     # --- mixing
-    def render(self, sends=None, master_rms=-14.0, eq=None):
-        """Mix the buses. sends: {bus: (reverb_amount, echo_amount)}; echo is a dotted-eighth delay."""
-        sends = sends or {}
+    def _mix(self, names, sends):
+        """Pre-master mix of some buses with their reverb and echo sends (all linear)."""
         mixL = np.zeros(self.n); mixR = np.zeros(self.n)
         rev = np.zeros((2, self.n)); echo = np.zeros((2, self.n))
-        for name, b in self.buses.items():
+        for name in names:
+            b = self.buses[name]
             mixL += b[0]; mixR += b[1]
             r_amt, e_amt = sends.get(name, (0.0, 0.0))
             if r_amt:
@@ -450,7 +450,31 @@ class Song:
             out += e
         if rev.any():
             out += reverb_ir(rev, self.loop)
-        out = _dc(out, self.loop)
+        return _dc(out, self.loop)
+
+    def render(self, sends=None, master_rms=-14.0, eq=None, stem_peak=None):
+        """Mix the buses. sends: {bus: (reverb_amount, echo_amount)}; echo is a dotted-eighth delay.
+        stem_peak: {bus: dBFS}, sets that bus so its peak in the finished track is that level
+        (Castro, 24 Dec: Barceloneta's filtered bass normalised at -3 dB)."""
+        sends = sends or {}
+        if stem_peak and master_rms is not None:
+            (name, peak_db), = stem_peak.items()
+            rest = self._mix([k for k in self.buses if k != name], sends)
+            stem = self._mix([name], sends)
+            want = 10 ** (peak_db / 20)
+            target = 10 ** (master_rms / 20)
+            lo, hi = 0.0, 100.0
+            for _ in range(60):
+                g = (lo + hi) / 2
+                k = target / np.sqrt(np.mean((rest + g * stem) ** 2))
+                if g * k * np.abs(stem).max() < want:
+                    lo = g
+                else:
+                    hi = g
+            out = rest + g * stem
+            self.stem_gain = g
+        else:
+            out = self._mix(list(self.buses), sends)
         if eq:
             out = eq(out)
         return out if master_rms is None else master(out, master_rms)
